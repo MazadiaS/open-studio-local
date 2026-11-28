@@ -1,26 +1,118 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter);
+  --font-heading: var(--font-space-grotesk);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  /* OpenStudio additions on top of the shadcn roles. */
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-track: var(--track);
+  --color-primary-shadow: var(--primary-shadow);
+  --color-subtle: var(--subtle);
+  --color-soft: var(--soft);
+  --color-faint: var(--faint);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/*
+ * OpenStudio is dark only: the palette lives on :root, and <html> carries the
+ * `dark` class so shadcn's `dark:` variants resolve against it.
+ */
+:root {
+  color-scheme: dark;
+  --background: #0b0c0e;
+  --foreground: #ffffff;
+  --card: #16171a;
+  --card-foreground: #ffffff;
+  --popover: #16171a;
+  --popover-foreground: #ffffff;
+  --primary: #d1fe17;
+  --primary-foreground: #0b0c0e;
+  --secondary: #1f2024;
+  --secondary-foreground: #ffffff;
+  --muted: #1b1c20;
+  --muted-foreground: #8b8d93;
+  --accent: #1f2024;
+  --accent-foreground: #ffffff;
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: rgb(255 255 255 / 6%);
+  --input: rgb(255 255 255 / 12%);
+  --ring: #d1fe17;
+  --chart-1: #d1fe17;
+  --chart-2: #8b8d93;
+  --chart-3: #6e7076;
+  --chart-4: #26272b;
+  --chart-5: #1f2024;
+  --radius: 0.625rem;
+  --sidebar: #111214;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #d1fe17;
+  --sidebar-primary-foreground: #0b0c0e;
+  --sidebar-accent: #1f2024;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(255 255 255 / 6%);
+  --sidebar-ring: #d1fe17;
+
+  /* Surfaces: background < panel < card < muted < secondary < raised. */
+  --panel: #111214;
+  --raised: #26272b;
+  --track: #2a2b30;
+  --primary-shadow: #8fb000;
+  /* Text steps between foreground and muted-foreground, and below it. */
+  --soft: #c9cbd0;
+  --subtle: #a4a6ac;
+  --faint: #6e7076;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
   }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
 }
