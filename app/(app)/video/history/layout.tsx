@@ -10,13 +10,12 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Progress, ProgressValue } from "@/components/ui/progress"
 import { Slider } from "@/components/ui/slider"
-import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { GenerationMeta } from "@/components/video/generation-meta"
+import { JobFeed } from "@/components/video/job-feed"
 import { PanelHeader, PanelTabs } from "@/components/video/panel"
-import { generations, pendingGeneration } from "@/lib/generations"
+import { generations } from "@/lib/generations"
 
 export const metadata: Metadata = { title: "History" }
 
@@ -60,51 +59,7 @@ export default function HistoryLayout({
       </PanelHeader>
 
       <ul className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-        <li className="flex shrink-0 gap-4">
-          <div
-            className="flex h-122 min-w-0 flex-1 flex-col items-center justify-center gap-4.5 rounded-xl border bg-origin-border"
-            style={{
-              backgroundImage:
-                "radial-gradient(ellipse 60% 70% at 50% 45% in oklab, #D1FE171A 0%, #D1FE1700 70%), linear-gradient(in oklab 135deg, #1A1B1F 0%, #141518 100%)",
-            }}
-          >
-            <Spinner className="size-11 text-primary" />
-            <div className="flex flex-col items-center gap-1.5">
-              <p className="font-heading text-lg/5.5 font-bold tracking-[-0.01em] uppercase">
-                Generating your video
-              </p>
-              <p className="text-[13px]/4 text-muted-foreground">
-                Usually takes 1–2 minutes. You can keep creating.
-              </p>
-            </div>
-            <Progress
-              value={pendingGeneration.progress}
-              aria-label="Generation progress"
-              className="w-76 flex-nowrap items-center"
-            >
-              <ProgressValue className="order-last ml-0 text-[13px]/4 font-semibold text-foreground" />
-            </Progress>
-            <Button variant="secondary" className="rounded-md px-3.5 text-[13px] font-semibold">
-              Cancel
-            </Button>
-          </div>
-          <GenerationMeta
-            className="justify-between"
-            model={pendingGeneration.model}
-            specs={[
-              pendingGeneration.resolution,
-              pendingGeneration.duration,
-              pendingGeneration.aspectRatio,
-            ]}
-            timestamp="Just now"
-            status={
-              <p className="flex items-center gap-1.5 text-xs/4 font-semibold text-primary">
-                <span className="size-1.5 rounded-full bg-primary" />
-                In progress
-              </p>
-            }
-          />
-        </li>
+        <JobFeed />
 
         {generations.map((generation) => (
           <li key={generation.id} className="flex shrink-0 gap-4">
