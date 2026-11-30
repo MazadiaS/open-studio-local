@@ -30,15 +30,6 @@ export const generations: Generation[] = [
   },
 ]
 
-/** The generation that is still rendering at the top of the feed. */
-export const pendingGeneration = {
-  model: "Aurora 2.0",
-  resolution: "1080p",
-  duration: "8.0s",
-  aspectRatio: "16:9",
-  progress: 42,
-}
-
 export function getGeneration(id: string) {
   return generations.find((generation) => generation.id === id)
 }

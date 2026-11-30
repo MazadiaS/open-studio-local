@@ -1,4 +1,8 @@
+"use client"
+
+import { useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import {
   AtSignIcon,
   ChevronRightIcon,
@@ -10,6 +14,7 @@ import {
   SparkleIcon,
   SparklesIcon,
   Volume1Icon,
+  VolumeXIcon,
 } from "lucide-react"
 
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -23,10 +28,31 @@ import { Label } from "@/components/ui/label"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Toggle } from "@/components/ui/toggle"
 import { selectedPreset } from "@/lib/presets"
+import { startVideoJob } from "@/lib/video-jobs"
+import {
+  ASPECT_RATIOS,
+  DURATIONS,
+  RESOLUTIONS,
+  VIDEO_MODEL_NAME,
+  estimateCost,
+  type AspectRatio,
+  type Duration,
+  type Resolution,
+} from "@/lib/video-model"
 import { cn } from "@/lib/utils"
 
 const tabClass =
   "h-9 flex-none px-0 text-muted-foreground data-active:font-semibold group-data-horizontal/tabs:after:-bottom-px group-data-horizontal/tabs:after:bg-primary"
+
+const settingClass =
+  "h-10 justify-start gap-1.75 rounded-[12px] px-3 text-[13px] font-semibold"
+
+const resolutions = Object.keys(RESOLUTIONS) as Resolution[]
+
+/** The option after `current`, wrapping around at the end. */
+function next<T>(options: readonly T[], current: T) {
+  return options[(options.indexOf(current) + 1) % options.length]
+}
 
 const promptToggleClass =
   "rounded-md bg-secondary text-xs font-semibold text-foreground aria-pressed:bg-secondary"
@@ -50,6 +76,30 @@ function FrameSlot({ label }: { label: string }) {
 
 /** The generation controls shared by every screen under /video. */
 export function ControlRail() {
+  const router = useRouter()
+  const [prompt, setPrompt] = useState("")
+  const [audio, setAudio] = useState(true)
+  const [duration, setDuration] = useState<Duration>(5)
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio>("16:9")
+  const [resolution, setResolution] = useState<Resolution>("720p")
+  const [starting, setStarting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function generate() {
+    setStarting(true)
+    setError(null)
+    try {
+      await startVideoJob({ prompt, duration, aspectRatio, resolution, audio })
+      router.push("/video/history")
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Could not start the generation."
+      )
+    } finally {
+      setStarting(false)
+    }
+  }
+
   return (
     <aside className="flex w-80 shrink-0 flex-col gap-2.5 overflow-y-auto pb-1">
       <Tabs defaultValue="create" className="shrink-0">
@@ -75,7 +125,7 @@ export function ControlRail() {
         <p className="font-heading text-lg/5.5 font-bold tracking-[-0.01em] text-primary uppercase">
           {selectedPreset.name}
         </p>
-        <p className="text-xs/4.5 text-soft">Aurora 2.0</p>
+        <p className="text-xs/4.5 text-soft">{VIDEO_MODEL_NAME}</p>
         <Link
           href="/video/presets"
           className={cn(
@@ -101,6 +151,8 @@ export function ControlRail() {
         </InputGroupAddon>
         <InputGroupTextarea
           id="prompt"
+          value={prompt}
+          onChange={(event) => setPrompt(event.target.value)}
           placeholder="Describe your video, like “A woman walking through a neon-lit city”. Add elements using @"
           className="px-3 py-1.5 text-sm/5.25 placeholder:text-faint md:text-sm/5.25"
         />
@@ -111,12 +163,13 @@ export function ControlRail() {
           </Toggle>
           <Toggle
             size="sm"
-            defaultPressed
-            aria-label="Audio on"
-            className={promptToggleClass}
+            pressed={audio}
+            onPressedChange={setAudio}
+            aria-label="Generate audio"
+            className={cn(promptToggleClass, !audio && "text-muted-foreground")}
           >
-            <Volume1Icon />
-            On
+            {audio ? <Volume1Icon /> : <VolumeXIcon />}
+            {audio ? "On" : "Off"}
           </Toggle>
           <InputGroupButton
             variant="secondary"
@@ -135,31 +188,56 @@ export function ControlRail() {
       >
         <span className="flex flex-col items-start gap-0.5">
           <span className="text-[11px]/3.5 text-muted-foreground">Model</span>
-          <span className="text-sm/4.5 font-semibold">Aurora 2.0</span>
+          <span className="text-sm/4.5 font-semibold">{VIDEO_MODEL_NAME}</span>
         </span>
         <ChevronRightIcon data-icon="inline-end" className="text-muted-foreground" />
       </Button>
 
       <div className="grid shrink-0 grid-cols-3 gap-2">
-        <Button variant="outline" className="h-10 justify-start gap-1.75 rounded-[12px] px-3 text-[13px] font-semibold">
+        <Button
+          variant="outline"
+          aria-label={`Duration: ${duration} seconds. Click to change.`}
+          onClick={() => setDuration(next(DURATIONS, duration))}
+          className={settingClass}
+        >
           <ClockIcon data-icon="inline-start" />
-          8s
+          {duration}s
         </Button>
-        <Button variant="outline" className="h-10 justify-start gap-1.75 rounded-[12px] px-3 text-[13px] font-semibold">
+        <Button
+          variant="outline"
+          aria-label={`Aspect ratio: ${aspectRatio}. Click to change.`}
+          onClick={() => setAspectRatio(next(ASPECT_RATIOS, aspectRatio))}
+          className={settingClass}
+        >
           <RectangleHorizontalIcon data-icon="inline-start" />
-          16:9
+          {aspectRatio}
         </Button>
-        <Button variant="outline" className="h-10 justify-start gap-1.75 rounded-[12px] px-3 text-[13px] font-semibold">
+        <Button
+          variant="outline"
+          aria-label={`Resolution: ${resolution}. Click to change.`}
+          onClick={() => setResolution(next(resolutions, resolution))}
+          className={settingClass}
+        >
           <GemIcon data-icon="inline-start" />
-          1080p
+          {resolution}
         </Button>
       </div>
 
-      <Button className="mb-0.75 h-12 shrink-0 gap-2.5 rounded-[12px] text-[15px] font-semibold shadow-[0_3px_0_var(--color-primary-shadow)]">
-        Generate
+      {error && (
+        <p role="alert" className="shrink-0 text-xs/4.5 text-destructive">
+          {error}
+        </p>
+      )}
+
+      <Button
+        onClick={generate}
+        disabled={starting || !prompt.trim()}
+        className="mb-0.75 h-12 shrink-0 gap-2.5 rounded-[12px] text-[15px] font-semibold shadow-[0_3px_0_var(--color-primary-shadow)]"
+      >
+        {starting ? "Starting…" : "Generate"}
         <span className="flex items-center gap-1">
           <SparkleIcon data-icon="inline-end" className="fill-current" />
-          30
+          ~${estimateCost({ duration, resolution }).toFixed(2)}
         </span>
       </Button>
     </aside>
