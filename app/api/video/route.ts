@@ -1,10 +1,11 @@
-import { experimental_startVideo as startVideo } from "ai"
+import { auth, tasks } from "@trigger.dev/sdk"
 
-import { RESOLUTIONS, VIDEO_MODEL, parseVideoSettings } from "@/lib/video-model"
+import { parseVideoSettings } from "@/lib/video-model"
+import type { generateVideoTask } from "@/src/trigger/generate-video"
 
 /**
- * Starts a video generation on AI Gateway and returns straight away with an
- * opaque `operation` reference. The client polls `/api/video/status` with it.
+ * Hands a video generation to the `generate-video` Trigger.dev task and
+ * returns straight away with the run to follow and a token that can read it.
  */
 export async function POST(request: Request) {
   const settings = parseVideoSettings(await request.json().catch(() => null))
@@ -14,16 +15,17 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { operation } = await startVideo({
-      model: VIDEO_MODEL,
-      prompt: settings.prompt,
-      duration: settings.duration,
-      aspectRatio: settings.aspectRatio,
-      resolution: RESOLUTIONS[settings.resolution],
-      generateAudio: settings.audio,
+    const handle = await tasks.trigger<typeof generateVideoTask>(
+      "generate-video",
+      settings
+    )
+    // The handle's own token lasts an hour; jobs stay in the feed for longer.
+    const publicAccessToken = await auth.createPublicToken({
+      scopes: { read: { runs: [handle.id] } },
+      expirationTime: "7d",
     })
 
-    return Response.json({ operation })
+    return Response.json({ runId: handle.id, publicAccessToken })
   } catch (error) {
     console.error("Failed to start video generation", error)
     return Response.json(

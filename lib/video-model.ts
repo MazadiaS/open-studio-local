@@ -26,12 +26,6 @@ export type VideoSettings = {
   audio: boolean
 }
 
-/** What `POST /api/video/status` answers with. */
-export type VideoStatusResponse =
-  | { status: "pending" }
-  | { status: "completed"; url: string }
-  | { status: "error"; error: string }
-
 /**
  * Approximate USD per second of output, from public Seedance 2.5 listings.
  * Only used to show an estimate before generating; the gateway bill is the

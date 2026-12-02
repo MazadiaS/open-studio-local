@@ -1,13 +1,21 @@
 "use client"
 
+import { useEffect } from "react"
+import { useRealtimeRun } from "@trigger.dev/react-hooks"
 import { DownloadIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { GenerationMeta } from "@/components/video/generation-meta"
-import { removeVideoJob, useVideoJobs, type VideoJob } from "@/lib/video-jobs"
+import {
+  removeVideoJob,
+  settleVideoJob,
+  useVideoJobs,
+  type VideoJob,
+} from "@/lib/video-jobs"
 import { VIDEO_MODEL_NAME } from "@/lib/video-model"
 import { cn } from "@/lib/utils"
+import type { generateVideoTask } from "@/src/trigger/generate-video"
 
 const frameClass =
   "relative flex h-122 min-w-0 flex-1 flex-col items-center justify-center gap-4.5 overflow-clip rounded-xl border bg-origin-border"
@@ -41,21 +49,53 @@ function JobFrame({ job }: { job: VideoJob }) {
   }
 
   if (job.status === "error") {
-    return (
-      <div className={cn(frameClass, "bg-card px-8 text-center")}>
-        <TriangleAlertIcon
-          aria-hidden="true"
-          className="size-9 text-destructive"
-        />
-        <div className="flex flex-col items-center gap-1.5">
-          <p className="font-heading text-lg/5.5 font-bold tracking-[-0.01em] uppercase">
-            Generation failed
-          </p>
-          <p className="max-w-md text-[13px]/4.75 text-muted-foreground">
-            {job.error}
-          </p>
-        </div>
+    return <FailedFrame message={job.error} />
+  }
+
+  return <PendingFrame job={job} />
+}
+
+function FailedFrame({ message }: { message?: string }) {
+  return (
+    <div className={cn(frameClass, "bg-card px-8 text-center")}>
+      <TriangleAlertIcon aria-hidden="true" className="size-9 text-destructive" />
+      <div className="flex flex-col items-center gap-1.5">
+        <p className="font-heading text-lg/5.5 font-bold tracking-[-0.01em] uppercase">
+          Generation failed
+        </p>
+        <p className="max-w-md text-[13px]/4.75 text-muted-foreground">
+          {message}
+        </p>
       </div>
+    </div>
+  )
+}
+
+/** Follows the job's Trigger.dev run live and records how it ends. */
+function PendingFrame({ job }: { job: VideoJob }) {
+  const { run, error } = useRealtimeRun<typeof generateVideoTask>(job.runId, {
+    accessToken: job.publicAccessToken,
+    skipColumns: ["payload"],
+  })
+
+  useEffect(() => {
+    if (!run?.finishedAt) return
+
+    if (run.status === "COMPLETED" && run.output?.url) {
+      settleVideoJob(job.id, { status: "completed", videoUrl: run.output.url })
+    } else {
+      settleVideoJob(job.id, {
+        status: "error",
+        error: run.error?.message ?? "The generation did not finish.",
+      })
+    }
+  }, [job.id, run])
+
+  // The run itself may still be going, so the job stays pending and is
+  // followed again on the next visit.
+  if (error) {
+    return (
+      <FailedFrame message="Lost the connection to this generation. Reload to check on it again." />
     )
   }
 
