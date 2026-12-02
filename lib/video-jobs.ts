@@ -2,13 +2,15 @@
 
 import { useSyncExternalStore } from "react"
 
-import type { VideoSettings, VideoStatusResponse } from "@/lib/video-model"
+import type { VideoSettings } from "@/lib/video-model"
 
 export type VideoJob = VideoSettings & {
   id: string
   createdAt: number
-  /** Opaque AI SDK reference used to check on the generation. */
-  operation: unknown
+  /** The `generate-video` Trigger.dev run doing the work. */
+  runId: string
+  /** Lets this browser read that run, and nothing else. */
+  publicAccessToken: string
   status: "pending" | "completed" | "error"
   /** Provider-hosted URL. It expires, so it is not a permanent home. */
   videoUrl?: string
@@ -16,12 +18,10 @@ export type VideoJob = VideoSettings & {
 }
 
 const STORAGE_KEY = "openstudio:video-jobs"
-const POLL_INTERVAL_MS = 5000
 const EMPTY: VideoJob[] = []
 
 let jobs: VideoJob[] = EMPTY
 let loaded = false
-let pollTimer: ReturnType<typeof setTimeout> | null = null
 const listeners = new Set<() => void>()
 
 function setJobs(next: VideoJob[]) {
@@ -34,54 +34,29 @@ function setJobs(next: VideoJob[]) {
   listeners.forEach((listener) => listener())
 }
 
-function updateJob(id: string, patch: Partial<VideoJob>) {
-  setJobs(jobs.map((job) => (job.id === id ? { ...job, ...patch } : job)))
-}
-
-async function checkJob(job: VideoJob) {
-  try {
-    const response = await fetch("/api/video/status", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ operation: job.operation }),
-    })
-    // A failed check is retried on the next tick rather than failing the job.
-    if (!response.ok) return
-
-    const result: VideoStatusResponse = await response.json()
-    if (result.status === "completed") {
-      updateJob(job.id, { status: "completed", videoUrl: result.url })
-    } else if (result.status === "error") {
-      updateJob(job.id, { status: "error", error: result.error })
-    }
-  } catch {
-    // Network hiccup; try again on the next tick.
-  }
-}
-
-function schedulePoll() {
-  if (pollTimer || !jobs.some((job) => job.status === "pending")) return
-
-  pollTimer = setTimeout(async () => {
-    await Promise.all(
-      jobs.filter((job) => job.status === "pending").map(checkJob)
-    )
-    pollTimer = null
-    schedulePoll()
-  }, POLL_INTERVAL_MS)
-}
-
 function subscribe(listener: () => void) {
   if (!loaded) {
     loaded = true
     try {
-      jobs = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]")
+      const stored: VideoJob[] = JSON.parse(
+        localStorage.getItem(STORAGE_KEY) ?? "[]"
+      )
+      // Pending jobs saved before generations moved to Trigger.dev have no
+      // run to follow.
+      jobs = stored.map((job) =>
+        job.status === "pending" && !job.runId
+          ? {
+              ...job,
+              status: "error",
+              error: "This generation can no longer be tracked.",
+            }
+          : job
+      )
     } catch {
       jobs = EMPTY
     }
   }
   listeners.add(listener)
-  schedulePoll()
   return () => {
     listeners.delete(listener)
   }
@@ -103,11 +78,13 @@ export async function startVideoJob(settings: VideoSettings) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(settings),
   })
-  const result: { operation?: unknown; error?: string } = await response
-    .json()
-    .catch(() => ({}))
+  const result: {
+    runId?: string
+    publicAccessToken?: string
+    error?: string
+  } = await response.json().catch(() => ({}))
 
-  if (!response.ok || result.operation == null) {
+  if (!response.ok || !result.runId || !result.publicAccessToken) {
     throw new Error(result.error ?? "Could not start the generation.")
   }
 
@@ -116,12 +93,22 @@ export async function startVideoJob(settings: VideoSettings) {
       ...settings,
       id: crypto.randomUUID(),
       createdAt: Date.now(),
-      operation: result.operation,
+      runId: result.runId,
+      publicAccessToken: result.publicAccessToken,
       status: "pending",
     },
     ...jobs,
   ])
-  schedulePoll()
+}
+
+/** Records how a pending job ended. */
+export function settleVideoJob(
+  id: string,
+  outcome:
+    | { status: "completed"; videoUrl: string }
+    | { status: "error"; error: string }
+) {
+  setJobs(jobs.map((job) => (job.id === id ? { ...job, ...outcome } : job)))
 }
 
 export function removeVideoJob(id: string) {
