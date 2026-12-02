@@ -10,6 +10,8 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@trigger.dev/react-hooks": "^4.9.1",
+    "@trigger.dev/sdk": "^4.9.1",
     "ai": "^7.0.184",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
@@ -22,6 +24,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
+    "@trigger.dev/build": "^4.9.1",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
