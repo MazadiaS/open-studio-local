@@ -2,7 +2,13 @@ import {
   experimental_getVideoStatus as getVideoStatus,
   experimental_startVideo as startVideo,
 } from "ai"
-import { AbortTaskRunError, logger, schemaTask, wait } from "@trigger.dev/sdk"
+import {
+  AbortTaskRunError,
+  logger,
+  runs,
+  schemaTask,
+  wait,
+} from "@trigger.dev/sdk"
 
 import { RESOLUTIONS, VIDEO_MODEL, parseVideoSettings } from "@/lib/video-model"
 
@@ -10,22 +16,45 @@ import { RESOLUTIONS, VIDEO_MODEL, parseVideoSettings } from "@/lib/video-model"
 const POLL_INTERVAL_SECONDS = 10
 /** Wall-clock limit on one generation, waits included. */
 const TIMEOUT_MS = 30 * 60 * 1000
+/** Finished generations one user may have in any 24 hours. */
+const DAILY_LIMIT = 10
 
 /**
  * Generates one video on AI Gateway: starts the job, then checks on it until
  * the provider reports a result. Resolves with the provider-hosted URL, which
  * expires, so it is not a permanent home for the video.
+ *
+ * Runs must be triggered with the user's id as `concurrencyKey` and as a tag:
+ * the key makes a user's runs go one at a time, which is what lets the daily
+ * limit below be checked without racing, and the tag is how they are counted.
  */
 export const generateVideoTask = schemaTask({
   id: "generate-video",
   schema: (payload: unknown) => {
     const settings = parseVideoSettings(payload)
-    if (!settings) throw new Error("Invalid video settings.")
-    return settings
+    const userId = (payload as { userId?: unknown } | null)?.userId
+    if (!settings || typeof userId !== "string" || !userId) {
+      throw new Error("Invalid video generation request.")
+    }
+    return { ...settings, userId }
   },
+  concurrency: { perKey: 1 },
   // A retry would start, and bill for, a second generation.
   retry: { maxAttempts: 1 },
-  run: async (settings) => {
+  run: async ({ userId, ...settings }) => {
+    const finished = await runs.list({
+      taskIdentifier: "generate-video",
+      tag: userId,
+      status: "COMPLETED",
+      from: Date.now() - 24 * 60 * 60 * 1000,
+      limit: DAILY_LIMIT,
+    })
+    if (finished.data.length >= DAILY_LIMIT) {
+      throw new AbortTaskRunError(
+        `You have reached the limit of ${DAILY_LIMIT} videos in 24 hours. Try again later.`
+      )
+    }
+
     const { operation } = await startVideo({
       model: VIDEO_MODEL,
       prompt: settings.prompt,
