@@ -1,9 +1,10 @@
+import { Suspense } from "react"
 import Link from "next/link"
+import { Show, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs"
 import { FolderIcon, SearchIcon } from "lucide-react"
 
 import { Logo } from "@/components/logo"
 import { NavLink } from "@/components/nav-link"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   InputGroup,
@@ -56,11 +57,24 @@ export function TopNav() {
           <FolderIcon data-icon="inline-start" className="fill-primary text-primary" />
           Assets
         </Button>
-        <Avatar className="size-8.5 border-[1.5px] border-primary p-[2.5px] after:hidden">
-          <AvatarFallback className="bg-linear-135 from-[#E6FF7A] to-[#9FD12B]">
-            <span className="sr-only">mayaokafor</span>
-          </AvatarFallback>
-        </Avatar>
+        {/* Auth state is read from the request, so it streams in. */}
+        <Suspense>
+          <Show when="signed-out">
+            <SignInButton>
+              <Button variant="ghost" size="lg" className="px-3.5 font-semibold">
+                Sign in
+              </Button>
+            </SignInButton>
+            <SignUpButton>
+              <Button size="lg" className="px-3.5 font-semibold">
+                Sign up
+              </Button>
+            </SignUpButton>
+          </Show>
+          <Show when="signed-in">
+            <UserButton />
+          </Show>
+        </Suspense>
       </div>
     </header>
   )

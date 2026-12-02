@@ -1,8 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useAuth, useClerk } from "@clerk/nextjs"
 import {
   AtSignIcon,
   ChevronRightIcon,
@@ -27,6 +28,10 @@ import {
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Toggle } from "@/components/ui/toggle"
+import {
+  savePendingGeneration,
+  takePendingGeneration,
+} from "@/lib/pending-generation"
 import { selectedPreset } from "@/lib/presets"
 import { startVideoJob } from "@/lib/video-jobs"
 import {
@@ -38,6 +43,7 @@ import {
   type AspectRatio,
   type Duration,
   type Resolution,
+  type VideoSettings,
 } from "@/lib/video-model"
 import { cn } from "@/lib/utils"
 
@@ -77,6 +83,8 @@ function FrameSlot({ label }: { label: string }) {
 /** The generation controls shared by every screen under /video. */
 export function ControlRail() {
   const router = useRouter()
+  const clerk = useClerk()
+  const { isSignedIn } = useAuth()
   const [prompt, setPrompt] = useState("")
   const [audio, setAudio] = useState(true)
   const [duration, setDuration] = useState<Duration>(5)
@@ -85,11 +93,11 @@ export function ControlRail() {
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function generate() {
+  async function start(settings: VideoSettings) {
     setStarting(true)
     setError(null)
     try {
-      await startVideoJob({ prompt, duration, aspectRatio, resolution, audio })
+      await startVideoJob(settings)
       router.push("/video/history")
     } catch (cause) {
       setError(
@@ -99,6 +107,44 @@ export function ControlRail() {
       setStarting(false)
     }
   }
+
+  function generate() {
+    const settings = { prompt, duration, aspectRatio, resolution, audio }
+
+    // Signed-out visitors sign in first; the generation starts when they return.
+    if (isSignedIn === false) {
+      savePendingGeneration(settings)
+      const returnTo = window.location.href
+      clerk.openSignIn({
+        fallbackRedirectUrl: returnTo,
+        signUpFallbackRedirectUrl: returnTo,
+      })
+      return
+    }
+
+    void start(settings)
+  }
+
+  const resumePendingGeneration = useEffectEvent(() => {
+    const pending = takePendingGeneration()
+    if (!pending) return
+
+    setPrompt(pending.prompt)
+    setAudio(pending.audio)
+    setDuration(pending.duration)
+    setAspectRatio(pending.aspectRatio)
+    setResolution(pending.resolution)
+    void start(pending)
+  })
+
+  // Fires when sign-in completes, in the dialog or after a redirect back here.
+  useEffect(
+    () =>
+      clerk.addListener(({ session }) => {
+        if (session) resumePendingGeneration()
+      }),
+    [clerk]
+  )
 
   return (
     <aside className="flex w-80 shrink-0 flex-col gap-2.5 overflow-y-auto pb-1">
