@@ -125,8 +125,8 @@ export function ControlRail() {
     void start(settings)
   }
 
-  const resumePendingGeneration = useEffectEvent(() => {
-    const pending = takePendingGeneration()
+  const resumePendingGeneration = useEffectEvent(async () => {
+    const pending = await takePendingGeneration()
     if (!pending) return
 
     setPrompt(pending.prompt)
@@ -141,7 +141,7 @@ export function ControlRail() {
   useEffect(
     () =>
       clerk.addListener(({ session }) => {
-        if (session) resumePendingGeneration()
+        if (session) void resumePendingGeneration()
       }),
     [clerk]
   )

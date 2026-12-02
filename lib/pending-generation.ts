@@ -20,11 +20,7 @@ export function savePendingGeneration(settings: VideoSettings) {
   }
 }
 
-/**
- * Returns the remembered generation and forgets it, so it can only start once.
- * Returns null when there is none, or it is too old or malformed.
- */
-export function takePendingGeneration(): VideoSettings | null {
+function readAndForget(): VideoSettings | null {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
     if (!stored) return null
@@ -35,6 +31,24 @@ export function takePendingGeneration(): VideoSettings | null {
       return null
     }
     return parseVideoSettings(settings)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Returns the remembered generation and forgets it, so it can only start once.
+ * Returns null when there is none, or it is too old or malformed.
+ *
+ * Every open tab hears about a sign-in, so the read and the delete happen
+ * under a cross-tab lock: only one tab gets the generation.
+ */
+export async function takePendingGeneration(): Promise<VideoSettings | null> {
+  // Web Locks need a secure context; without them this is best effort.
+  if (!navigator.locks) return readAndForget()
+
+  try {
+    return await navigator.locks.request(STORAGE_KEY, readAndForget)
   } catch {
     return null
   }
