@@ -10,7 +10,7 @@ import type { generateVideoTask } from "@/src/trigger/generate-video"
  */
 export async function POST(request: Request) {
   // Generations cost money, so only signed-in users can start one.
-  const { isAuthenticated } = await clerkAuth()
+  const { isAuthenticated, userId } = await clerkAuth()
 
   if (!isAuthenticated) {
     return Response.json(
@@ -28,7 +28,14 @@ export async function POST(request: Request) {
   try {
     const handle = await tasks.trigger<typeof generateVideoTask>(
       "generate-video",
-      settings
+      { ...settings, userId },
+      {
+        tags: [userId],
+        // One generation at a time per user; the task enforces the daily limit.
+        concurrencyKey: userId,
+        // A backlog from one user expires instead of running hours later.
+        ttl: "15m",
+      }
     )
     // The handle's own token lasts an hour; jobs stay in the feed for longer.
     const publicAccessToken = await auth.createPublicToken({

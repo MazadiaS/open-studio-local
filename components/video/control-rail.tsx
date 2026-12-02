@@ -84,7 +84,7 @@ function FrameSlot({ label }: { label: string }) {
 export function ControlRail() {
   const router = useRouter()
   const clerk = useClerk()
-  const { isSignedIn } = useAuth()
+  const { isLoaded, isSignedIn } = useAuth()
   const [prompt, setPrompt] = useState("")
   const [audio, setAudio] = useState(true)
   const [duration, setDuration] = useState<Duration>(5)
@@ -112,7 +112,7 @@ export function ControlRail() {
     const settings = { prompt, duration, aspectRatio, resolution, audio }
 
     // Signed-out visitors sign in first; the generation starts when they return.
-    if (isSignedIn === false) {
+    if (!isSignedIn) {
       savePendingGeneration(settings)
       const returnTo = window.location.href
       clerk.openSignIn({
@@ -277,7 +277,8 @@ export function ControlRail() {
 
       <Button
         onClick={generate}
-        disabled={starting || !prompt.trim()}
+        // Until Clerk loads there is no telling whether to sign in or generate.
+        disabled={!isLoaded || starting || !prompt.trim()}
         className="mb-0.75 h-12 shrink-0 gap-2.5 rounded-[12px] text-[15px] font-semibold shadow-[0_3px_0_var(--color-primary-shadow)]"
       >
         {starting ? "Starting…" : "Generate"}
