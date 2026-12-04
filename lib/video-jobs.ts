@@ -1,69 +1,59 @@
 "use client"
 
-import { useSyncExternalStore } from "react"
+import { useEffect, useSyncExternalStore } from "react"
+import { useAuth } from "@clerk/nextjs"
 
+import type { VideoJob } from "@/lib/video-job"
 import type { VideoSettings } from "@/lib/video-model"
 
-export type VideoJob = VideoSettings & {
-  id: string
-  createdAt: number
-  /** The `generate-video` Trigger.dev run doing the work. */
-  runId: string
-  /** Lets this browser read that run, and nothing else. */
-  publicAccessToken: string
-  status: "pending" | "completed" | "error"
-  /** Provider-hosted URL. It expires, so it is not a permanent home. */
-  videoUrl?: string
-  error?: string
-}
+export type { VideoJob }
 
-const STORAGE_KEY = "openstudio:video-jobs"
 const EMPTY: VideoJob[] = []
 
 let jobs: VideoJob[] = EMPTY
-let loaded = false
 const listeners = new Set<() => void>()
 
 function setJobs(next: VideoJob[]) {
   jobs = next
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  } catch {
-    // Storage can be unavailable or full; the jobs still live in memory.
-  }
   listeners.forEach((listener) => listener())
 }
 
 function subscribe(listener: () => void) {
-  if (!loaded) {
-    loaded = true
-    try {
-      const stored: VideoJob[] = JSON.parse(
-        localStorage.getItem(STORAGE_KEY) ?? "[]"
-      )
-      // Pending jobs saved before generations moved to Trigger.dev have no
-      // run to follow.
-      jobs = stored.map((job) =>
-        job.status === "pending" && !job.runId
-          ? {
-              ...job,
-              status: "error",
-              error: "This generation can no longer be tracked.",
-            }
-          : job
-      )
-    } catch {
-      jobs = EMPTY
-    }
-  }
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
   }
 }
 
-/** The video generations started from this browser, newest first. */
+/** Only the latest load may write, so a slow one cannot undo a newer one. */
+let latestLoad = 0
+
+/** Reloads the signed-in user's generations from the server. */
+export async function refreshVideoJobs() {
+  const load = ++latestLoad
+  try {
+    const response = await fetch("/api/video")
+    if (!response.ok) return
+    const result: { jobs: VideoJob[] } = await response.json()
+    if (load === latestLoad) setJobs(result.jobs)
+  } catch {
+    // Offline or interrupted; the jobs already shown stay as they are.
+  }
+}
+
+/** The signed-in user's video generations, newest first. */
 export function useVideoJobs() {
+  const { userId } = useAuth()
+
+  useEffect(() => {
+    if (userId) {
+      void refreshVideoJobs()
+    } else {
+      latestLoad++
+      setJobs(EMPTY)
+    }
+  }, [userId])
+
   return useSyncExternalStore(
     subscribe,
     () => jobs,
@@ -78,39 +68,26 @@ export async function startVideoJob(settings: VideoSettings) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(settings),
   })
-  const result: {
-    runId?: string
-    publicAccessToken?: string
-    error?: string
-  } = await response.json().catch(() => ({}))
+  const result: { job?: VideoJob; error?: string } = await response
+    .json()
+    .catch(() => ({}))
 
-  if (!response.ok || !result.runId || !result.publicAccessToken) {
+  if (!response.ok || !result.job) {
     throw new Error(result.error ?? "Could not start the generation.")
   }
 
-  setJobs([
-    {
-      ...settings,
-      id: crypto.randomUUID(),
-      createdAt: Date.now(),
-      runId: result.runId,
-      publicAccessToken: result.publicAccessToken,
-      status: "pending",
-    },
-    ...jobs,
-  ])
+  latestLoad++
+  setJobs([result.job, ...jobs])
 }
 
-/** Records how a pending job ended. */
-export function settleVideoJob(
-  id: string,
-  outcome:
-    | { status: "completed"; videoUrl: string }
-    | { status: "error"; error: string }
-) {
-  setJobs(jobs.map((job) => (job.id === id ? { ...job, ...outcome } : job)))
-}
-
-export function removeVideoJob(id: string) {
+/** Deletes a generation and its video. A pending one still runs to the end. */
+export async function removeVideoJob(id: string) {
+  latestLoad++
   setJobs(jobs.filter((job) => job.id !== id))
+
+  const response = await fetch(`/api/video/${id}`, { method: "DELETE" }).catch(
+    () => null
+  )
+  // Put it back if the server still has it.
+  if (!response?.ok) void refreshVideoJobs()
 }

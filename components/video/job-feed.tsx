@@ -8,8 +8,8 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { GenerationMeta } from "@/components/video/generation-meta"
 import {
+  refreshVideoJobs,
   removeVideoJob,
-  settleVideoJob,
   useVideoJobs,
   type VideoJob,
 } from "@/lib/video-jobs"
@@ -32,10 +32,7 @@ function JobFrame({ job }: { job: VideoJob }) {
           className="size-full object-contain"
         />
         <a
-          href={job.videoUrl}
-          download
-          target="_blank"
-          rel="noreferrer"
+          href={`${job.videoUrl}?download`}
           aria-label="Download"
           className={cn(
             buttonVariants({ variant: "secondary", size: "icon" }),
@@ -52,7 +49,16 @@ function JobFrame({ job }: { job: VideoJob }) {
     return <FailedFrame message={job.error} />
   }
 
-  return <PendingFrame job={job} />
+  if (!job.runId || !job.publicAccessToken) {
+    return <FailedFrame message="This generation can no longer be tracked." />
+  }
+
+  return (
+    <PendingFrame
+      runId={job.runId}
+      publicAccessToken={job.publicAccessToken}
+    />
+  )
 }
 
 function FailedFrame({ message }: { message?: string }) {
@@ -71,25 +77,26 @@ function FailedFrame({ message }: { message?: string }) {
   )
 }
 
-/** Follows the job's Trigger.dev run live and records how it ends. */
-function PendingFrame({ job }: { job: VideoJob }) {
-  const { run, error } = useRealtimeRun<typeof generateVideoTask>(job.runId, {
-    accessToken: job.publicAccessToken,
+/**
+ * Follows the job's Trigger.dev run live. The server records how it ends, so
+ * once the run is over the jobs are simply loaded again.
+ */
+function PendingFrame({
+  runId,
+  publicAccessToken,
+}: {
+  runId: string
+  publicAccessToken: string
+}) {
+  const { run, error } = useRealtimeRun<typeof generateVideoTask>(runId, {
+    accessToken: publicAccessToken,
     skipColumns: ["payload"],
   })
+  const finished = Boolean(run?.finishedAt)
 
   useEffect(() => {
-    if (!run?.finishedAt) return
-
-    if (run.status === "COMPLETED" && run.output?.url) {
-      settleVideoJob(job.id, { status: "completed", videoUrl: run.output.url })
-    } else {
-      settleVideoJob(job.id, {
-        status: "error",
-        error: run.error?.message ?? "The generation did not finish.",
-      })
-    }
-  }, [job.id, run])
+    if (finished) void refreshVideoJobs()
+  }, [finished])
 
   // The run itself may still be going, so the job stays pending and is
   // followed again on the next visit.
@@ -120,7 +127,7 @@ function PendingFrame({ job }: { job: VideoJob }) {
   )
 }
 
-/** Generations started from this browser, shown at the top of the history feed. */
+/** The signed-in user's generations, shown at the top of the history feed. */
 export function JobFeed() {
   const jobs = useVideoJobs()
 
@@ -147,7 +154,7 @@ export function JobFeed() {
         <p className="line-clamp-6 text-xs/4.5 text-muted-foreground">
           {job.prompt}
         </p>
-        {/* Removing a pending job only hides it; the generation still runs. */}
+        {/* Removing a pending job discards it; the generation still runs. */}
         <Button
           variant="secondary"
           size="sm"
