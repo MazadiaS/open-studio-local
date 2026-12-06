@@ -10,9 +10,8 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import { PresetCard } from "@/components/preset-card"
+import { TrendingPresets } from "@/components/trending-presets"
 import { buttonVariants } from "@/components/ui/button"
-import { trendingPresets } from "@/lib/presets"
 import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Explore" }
@@ -160,16 +159,7 @@ export default function ExplorePage() {
             <ChevronRightIcon data-icon="inline-end" />
           </Link>
         </div>
-        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
-          {trendingPresets.map((preset) => (
-            <PresetCard
-              key={preset.slug}
-              preset={preset}
-              href="/video/presets"
-              className="h-72.5"
-            />
-          ))}
-        </div>
+        <TrendingPresets />
       </section>
     </div>
   )
