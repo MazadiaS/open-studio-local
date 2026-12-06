@@ -21,7 +21,6 @@ import {
   IMAGE_MAX_COUNT,
   IMAGE_MODELS,
   getImageModel,
-  formatCredits,
   toCredits,
   type ImageAspectRatio,
 } from "@/lib/catalog"
@@ -216,7 +215,7 @@ export function ImageStudio() {
                 value: candidate.id,
                 label: candidate.name,
                 description: candidate.description,
-                meta: formatCredits(toCredits(candidate.usdPerImage)),
+                price: { credits: toCredits(candidate.usdPerImage) },
               }))}
               className="w-auto gap-2 rounded-[9px] border-transparent text-xs data-[size=default]:h-8 dark:bg-secondary"
             />

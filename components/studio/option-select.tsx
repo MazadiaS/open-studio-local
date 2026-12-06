@@ -1,5 +1,7 @@
 "use client"
 
+import { SparkleIcon } from "lucide-react"
+
 import {
   Select,
   SelectContent,
@@ -10,12 +12,14 @@ import {
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 
+/** What an option costs: "from ✦ 67", "✦ 11 / 1k chars". */
+type Price = { credits: number; prefix?: string; suffix?: string }
+
 type Option<T> = {
   value: T
   label: string
   description?: string
-  /** A short figure shown beside the label, such as the price. */
-  meta?: string
+  price?: Price
 }
 
 type OptionSelectProps<T extends string | number> = {
@@ -37,6 +41,9 @@ export function OptionSelect<T extends string | number>({
   stacked = false,
   className,
 }: OptionSelectProps<T>) {
+  // Options with a description render as two lines, with the price aside.
+  const rich = options.some((option) => option.description)
+
   return (
     <Select
       items={options}
@@ -67,23 +74,23 @@ export function OptionSelect<T extends string | number>({
       <SelectContent
         alignItemWithTrigger={false}
         align="start"
-        // Descriptions need room even under a narrow trigger.
-        className={cn(options.some((option) => option.description) && "min-w-72")}
+        // Two-line options need room even under a narrow trigger.
+        className={cn(rich && "min-w-[300px]")}
       >
         <SelectGroup>
           {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.description ? (
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5 whitespace-normal">
-                  <span className="flex items-baseline justify-between gap-3">
-                    <span className="font-medium">{option.label}</span>
-                    {option.meta && (
-                      <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
-                        {option.meta}
-                      </span>
-                    )}
+            <SelectItem
+              key={option.value}
+              value={option.value}
+              className={cn(rich && "py-2.5")}
+            >
+              {rich ? (
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="truncate">{option.label}</span>
+                    {option.price && <OptionPrice price={option.price} />}
                   </span>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="truncate text-xs font-normal text-muted-foreground">
                     {option.description}
                   </span>
                 </span>
@@ -95,5 +102,16 @@ export function OptionSelect<T extends string | number>({
         </SelectGroup>
       </SelectContent>
     </Select>
+  )
+}
+
+function OptionPrice({ price }: { price: Price }) {
+  return (
+    <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
+      {price.prefix}
+      <SparkleIcon className="size-2.75 fill-foreground text-foreground" />
+      <span className="font-semibold text-foreground">{price.credits}</span>
+      {price.suffix}
+    </span>
   )
 }

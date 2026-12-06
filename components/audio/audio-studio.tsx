@@ -226,7 +226,10 @@ export function AudioStudio() {
             value: candidate.id,
             label: candidate.name,
             description: candidate.description,
-            meta: `${formatCredits(toCredits(1000 * candidate.usdPerChar))} / 1,000 chars`,
+            price: {
+              credits: toCredits(1000 * candidate.usdPerChar),
+              suffix: "/ 1k chars",
+            },
           }))}
         />
 

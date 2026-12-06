@@ -94,7 +94,7 @@ export const VIDEO_MODELS: readonly VideoModel[] = [
     id: "spacexai/grok-imagine-video-1.5",
     name: "Grok Imagine 1.5",
     vendor: "SpaceXAI",
-    description: "Fast, stylised clips from a prompt or image",
+    description: "Stylised clips from a prompt or image",
     durations: [5, 10, 15],
     aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
     resolutions: ["480p", "720p", "1080p"],

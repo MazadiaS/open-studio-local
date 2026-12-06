@@ -20,7 +20,6 @@ import { Toggle } from "@/components/ui/toggle"
 import { RailTabs } from "@/components/video/rail-tabs"
 import {
   VIDEO_MODELS,
-  formatCredits,
   toCredits,
   type AspectRatio,
   type Resolution,
@@ -175,7 +174,13 @@ export function ControlRail() {
           value: candidate.id,
           label: candidate.name,
           description: candidate.description,
-          meta: `from ${formatCredits(toCredits(candidate.durations[0] * candidate.usdPerSecond(candidate.resolutions[0], false)))}`,
+          price: {
+            prefix: "from",
+            credits: toCredits(
+              candidate.durations[0] *
+                candidate.usdPerSecond(candidate.resolutions[0], false)
+            ),
+          },
         }))}
       />
 
