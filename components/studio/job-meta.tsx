@@ -27,7 +27,7 @@ type JobMetaProps = {
 /** The details column beside each item in a history feed. */
 export function JobMeta({ job, title, specs, className }: JobMetaProps) {
   return (
-    <div className={cn("flex w-37.5 shrink-0 flex-col gap-2.5 py-1.5", className)}>
+    <div className={cn("flex shrink-0 flex-col gap-2.5 py-1.5 sm:w-37.5", className)}>
       {job.status === "pending" && (
         <p className="flex items-center gap-1.5 text-xs/4 font-semibold text-primary">
           <span className="size-1.5 rounded-full bg-primary" />

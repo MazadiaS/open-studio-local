@@ -1,4 +1,4 @@
-import { BookOpenIcon, FolderIcon } from "lucide-react"
+import { BookOpenIcon, FolderIcon, PlusIcon } from "lucide-react"
 
 import { NavLink } from "@/components/nav-link"
 import { buttonVariants } from "@/components/ui/button"
@@ -10,6 +10,9 @@ export function Panel({ className, ...props }: React.ComponentProps<"section">) 
     <section
       className={cn(
         "flex min-w-0 flex-1 flex-col overflow-clip rounded-[16px] border bg-panel",
+        // Stacked under the rail it is as tall as its content; as a mobile
+        // pane it fills the frame.
+        "max-lg:mx-auto max-lg:min-h-80 max-lg:w-full max-lg:max-w-2xl max-lg:flex-none max-lg:group-has-[[data-mobile-pane]]/studio:min-h-0 max-lg:group-has-[[data-mobile-pane]]/studio:flex-1",
         className
       )}
       {...props}
@@ -46,9 +49,16 @@ export function PanelTabs() {
         <FolderIcon data-icon="inline-start" />
         History
       </NavLink>
-      <NavLink href="/video" exact className={panelTabClass}>
-        <BookOpenIcon data-icon="inline-start" />
-        How it works
+      {/* Below `lg` this tab leads back to the form, which sits above it. */}
+      <NavLink
+        href="/video"
+        exact
+        className={cn(panelTabClass, "max-lg:order-first max-lg:data-active:hidden")}
+      >
+        <BookOpenIcon data-icon="inline-start" className="max-lg:hidden" />
+        <PlusIcon data-icon="inline-start" className="lg:hidden" />
+        <span className="max-lg:hidden">How it works</span>
+        <span className="lg:hidden">Create</span>
       </NavLink>
     </nav>
   )

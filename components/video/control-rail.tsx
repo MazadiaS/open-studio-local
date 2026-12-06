@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { PencilIcon, SparklesIcon, Volume1Icon, VolumeXIcon } from "lucide-react"
 
+import { Rail } from "@/components/studio/studio-layout"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
 import { UploadSlot } from "@/components/studio/upload-slot"
@@ -79,7 +80,7 @@ export function ControlRail() {
   }
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col gap-2.5 overflow-y-auto pb-1">
+    <Rail>
       <RailTabs />
 
       <div className="relative flex h-29.5 shrink-0 flex-col justify-end overflow-clip rounded-xl px-3.5 py-3">
@@ -210,6 +211,6 @@ export function ControlRail() {
         estimate={toCredits(duration * model.usdPerSecond(resolution, audio))}
         onStarted={() => router.push("/video/history")}
       />
-    </aside>
+    </Rail>
   )
 }

@@ -21,7 +21,7 @@ export function CreditsPill() {
     >
       <SparkleIcon data-icon="inline-start" className="fill-primary text-primary" />
       {balance === null ? "–" : balance.toLocaleString()}
-      <span className="font-medium text-muted-foreground">credits</span>
+      <span className="font-medium text-muted-foreground max-lg:hidden">credits</span>
     </Link>
   )
 }

@@ -21,12 +21,13 @@ const navItemClass = cn(
 
 export function TopNav() {
   return (
-    <header className="flex h-15 shrink-0 items-center justify-between gap-4 px-4">
+    <header className="flex h-15 shrink-0 items-center justify-between gap-3 px-4">
       <div className="flex items-center gap-5">
         <Link href="/" className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-          <Logo />
+          {/* The mark alone until there is room for the name. */}
+          <Logo className="max-lg:[&>span:last-child]:hidden" />
         </Link>
-        <nav aria-label="Main" className="flex items-center gap-1">
+        <nav aria-label="Main" className="flex items-center gap-1 max-md:hidden">
           <NavLink href="/" exact className={navItemClass}>
             Explore
           </NavLink>
@@ -41,7 +42,7 @@ export function TopNav() {
           </NavLink>
         </nav>
       </div>
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2 sm:gap-2.5">
         {/* Auth state is read from the request, so it streams in. */}
         <Suspense>
           <Show when="signed-out">
@@ -71,7 +72,7 @@ export function TopNav() {
               href="/pricing"
               className={cn(
                 buttonVariants({ size: "lg" }),
-                "px-3.5 text-[13px] font-semibold"
+                "px-3.5 text-[13px] font-semibold max-sm:hidden"
               )}
             >
               Upgrade

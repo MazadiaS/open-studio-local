@@ -70,7 +70,7 @@ export function GenerateButton({
   const needsCredits = short || error?.code === "insufficient_credits"
 
   return (
-    <div className={cn("flex shrink-0 flex-col gap-2", tall && "w-37.5", className)}>
+    <div className={cn("flex shrink-0 flex-col gap-2", tall && "sm:w-37.5", className)}>
       <Button
         onClick={generate}
         // Until Clerk loads there is no telling whether to sign in or generate.
@@ -78,7 +78,7 @@ export function GenerateButton({
         className={cn(
           "mb-0.75 shrink-0 text-[15px] font-semibold shadow-[0_3px_0_var(--color-primary-shadow)]",
           tall
-            ? "h-auto flex-1 flex-col gap-1 rounded-[14px]"
+            ? "rounded-[14px] max-sm:h-12 max-sm:gap-2.5 sm:h-auto sm:flex-1 sm:flex-col sm:gap-1"
             : "h-12 gap-2.5 rounded-[12px]"
         )}
       >

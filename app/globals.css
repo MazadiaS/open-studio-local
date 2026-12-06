@@ -117,3 +117,13 @@
     @apply font-sans;
   }
 }
+
+/* Clerk's organization switcher shows the avatar alone until there is room
+   for the name. Its trigger takes no utility classes, and Clerk's own styles
+   load later, hence the !important. */
+@media (width < 64rem) {
+  .cl-organizationPreviewTextContainer__organizationSwitcherTrigger,
+  .cl-organizationSwitcherTriggerIcon {
+    display: none !important;
+  }
+}

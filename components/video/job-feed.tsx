@@ -10,6 +10,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { JobMeta } from "@/components/studio/job-meta"
 import { RunStatus } from "@/components/studio/run-status"
 import { EDIT_MODES, EDIT_STEPS, getVideoModel } from "@/lib/catalog"
@@ -19,7 +20,7 @@ import { getPreset } from "@/lib/presets"
 import { cn } from "@/lib/utils"
 
 const frameClass =
-  "relative flex h-122 min-w-0 flex-1 flex-col items-center justify-center gap-7 overflow-clip rounded-xl border bg-card"
+  "relative flex h-122 min-w-0 flex-1 flex-col max-sm:h-72 max-sm:flex-none items-center justify-center gap-7 overflow-clip rounded-xl border bg-card"
 
 function FailedFrame({ message }: { message?: string }) {
   return (
@@ -187,13 +188,15 @@ export function JobFeed({ kind }: { kind: "video" | "video-edit" }) {
   }
 
   return (
-    <ul className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-      {jobs.map((job) => (
-        <li key={job.id} className="flex shrink-0 gap-4">
-          <JobFrame job={job} />
-          <JobMeta job={job} {...describe(job)} />
-        </li>
-      ))}
-    </ul>
+    <ScrollArea className="min-h-0 flex-1">
+      <ul className="flex flex-col gap-4 px-4 pb-4">
+        {jobs.map((job) => (
+          <li key={job.id} className="flex shrink-0 gap-4 max-sm:flex-col max-sm:gap-3">
+            <JobFrame job={job} />
+            <JobMeta job={job} {...describe(job)} />
+          </li>
+        ))}
+      </ul>
+    </ScrollArea>
   )
 }

@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   IMAGE_ASPECT_RATIOS,
   IMAGE_MAX_COUNT,
@@ -147,7 +148,7 @@ export function ImageStudio() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {jobs.length === 0 ? (
-        <Empty className="flex-1 pb-48">
+        <Empty className="flex-1 pb-64 sm:pb-48">
           <EmptyHeader>
             <EmptyTitle className="font-heading text-2xl font-bold uppercase">
               Start creating images
@@ -159,14 +160,16 @@ export function ImageStudio() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="grid flex-1 grid-cols-[repeat(auto-fill,minmax(260px,1fr))] content-start gap-1.5 overflow-y-auto px-4 pt-1 pb-56">
-          {jobs.map((job) => (
-            <JobTiles key={job.id} job={job} />
-          ))}
-        </ul>
+        <ScrollArea className="min-h-0 flex-1">
+          <ul className="grid grid-cols-2 content-start gap-1.5 px-4 pt-1 pb-72 sm:grid-cols-[repeat(auto-fill,minmax(260px,1fr))] sm:pb-56">
+            {jobs.map((job) => (
+              <JobTiles key={job.id} job={job} />
+            ))}
+          </ul>
+        </ScrollArea>
       )}
 
-      <div className="absolute inset-x-4 bottom-7 mx-auto flex max-w-230 gap-3.5 rounded-[20px] border border-white/10 bg-card p-3.5 shadow-[0_20px_60px_rgb(0_0_0/60%)]">
+      <div className="absolute inset-x-3 bottom-3 mx-auto flex max-w-230 gap-3 rounded-[20px] border border-white/10 bg-card p-3 max-sm:flex-col sm:inset-x-4 sm:bottom-7 sm:gap-3.5 sm:p-3.5 shadow-[0_20px_60px_rgb(0_0_0/60%)]">
         <div className="flex min-w-0 flex-1 flex-col gap-3.5">
           <div className="flex items-start gap-3">
             {attached.map((reference, index) => (

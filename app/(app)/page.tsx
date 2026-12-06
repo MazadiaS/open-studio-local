@@ -12,6 +12,7 @@ import {
 
 import { TrendingPresets } from "@/components/trending-presets"
 import { buttonVariants } from "@/components/ui/button"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Explore" }
@@ -99,68 +100,70 @@ function ToolCard({ tool }: { tool: Tool }) {
 
 export default function ExplorePage() {
   return (
-    <div className="flex flex-1 flex-col gap-7 overflow-y-auto px-4 pt-2 pb-4">
-      <section aria-label="Highlights" className="grid shrink-0 gap-4 md:grid-cols-3">
-        {highlights.map((highlight, index) => (
-          <article key={highlight.title} className="flex flex-col gap-3.5">
-            <div className="relative flex h-64.5 items-end overflow-clip rounded-xl p-4">
-              <Image
-                src={highlight.image}
-                alt=""
-                fill
-                priority={index === 0}
-                sizes="(min-width: 768px) 33vw, 100vw"
-                className="object-cover"
-              />
-              <Link
-                href={highlight.cta.href}
-                className={cn(
-                  buttonVariants({ size: "lg" }),
-                  "relative px-3.5 text-[13px] font-semibold"
-                )}
-              >
-                {highlight.cta.label}
-              </Link>
-            </div>
-            <div className="flex flex-col gap-1">
-              <h2 className="font-heading text-[15px]/4.5 font-bold uppercase">
-                {highlight.title}
-              </h2>
-              <p className="text-[13px]/4.75 text-muted-foreground">
-                {highlight.description}
-              </p>
-            </div>
-          </article>
-        ))}
-      </section>
+    <ScrollArea className="min-h-0 flex-1">
+      <div className="flex flex-col gap-7 px-4 pt-2 pb-4">
+        <section aria-label="Highlights" className="grid shrink-0 gap-4 md:grid-cols-3">
+          {highlights.map((highlight, index) => (
+            <article key={highlight.title} className="flex flex-col gap-3.5">
+              <div className="relative flex h-64.5 items-end overflow-clip rounded-xl p-4">
+                <Image
+                  src={highlight.image}
+                  alt=""
+                  fill
+                  priority={index === 0}
+                  sizes="(min-width: 768px) 33vw, 100vw"
+                  className="object-cover"
+                />
+                <Link
+                  href={highlight.cta.href}
+                  className={cn(
+                    buttonVariants({ size: "lg" }),
+                    "relative px-3.5 text-[13px] font-semibold"
+                  )}
+                >
+                  {highlight.cta.label}
+                </Link>
+              </div>
+              <div className="flex flex-col gap-1">
+                <h2 className="font-heading text-[15px]/4.5 font-bold uppercase">
+                  {highlight.title}
+                </h2>
+                <p className="text-[13px]/4.75 text-muted-foreground">
+                  {highlight.description}
+                </p>
+              </div>
+            </article>
+          ))}
+        </section>
 
-      <section
-        aria-label="Tools"
-        className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4"
-      >
-        {tools.map((tool) => (
-          <ToolCard key={tool.title} tool={tool} />
-        ))}
-      </section>
+        <section
+          aria-label="Tools"
+          className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4"
+        >
+          {tools.map((tool) => (
+            <ToolCard key={tool.title} tool={tool} />
+          ))}
+        </section>
 
-      <section className="flex shrink-0 flex-col gap-3.5">
-        <div className="flex items-center justify-between">
-          <h2 className="font-heading text-xl/6 font-bold tracking-[-0.01em] uppercase">
-            Trending presets
-          </h2>
-          <Link
-            href="/video/presets"
-            className={cn(
-              buttonVariants({ variant: "link", size: "sm" }),
-              "px-0 text-[13px] text-soft"
-            )}
-          >
-            View all
-            <ChevronRightIcon data-icon="inline-end" />
-          </Link>
-        </div>
-        <TrendingPresets />
-      </section>
-    </div>
+        <section className="flex shrink-0 flex-col gap-3.5">
+          <div className="flex items-center justify-between">
+            <h2 className="font-heading text-xl/6 font-bold tracking-[-0.01em] uppercase">
+              Trending presets
+            </h2>
+            <Link
+              href="/video/presets"
+              className={cn(
+                buttonVariants({ variant: "link", size: "sm" }),
+                "px-0 text-[13px] text-soft"
+              )}
+            >
+              View all
+              <ChevronRightIcon data-icon="inline-end" />
+            </Link>
+          </div>
+          <TrendingPresets />
+        </section>
+      </div>
+    </ScrollArea>
   )
 }

@@ -4,6 +4,7 @@ import { useState } from "react"
 import { DownloadIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 
 import { ClipPlayer } from "@/components/audio/clip-player"
+import { Rail, StudioLayout } from "@/components/studio/studio-layout"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { formatTimestamp } from "@/components/studio/job-meta"
 import { OptionSelect } from "@/components/studio/option-select"
@@ -24,6 +25,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Panel, PanelHeader } from "@/components/video/panel"
 import {
   SPEECH_MAX_CHARS,
@@ -154,8 +156,8 @@ export function AudioStudio() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 gap-3 px-4 pt-1 pb-4">
-      <aside className="flex w-80 shrink-0 flex-col gap-2.5 overflow-y-auto pb-1">
+    <StudioLayout>
+      <Rail>
         <div className="flex shrink-0 border-b">
           <h1 className="flex h-9 items-center border-b-2 border-primary text-sm font-semibold">
             Text to Speech
@@ -237,7 +239,7 @@ export function AudioStudio() {
           settings={settings.prompt ? settings : null}
           onStarted={() => setScript("")}
         />
-      </aside>
+      </Rail>
 
       <Panel>
         <PanelHeader>
@@ -255,13 +257,15 @@ export function AudioStudio() {
             </EmptyHeader>
           </Empty>
         ) : (
-          <ul className="flex flex-1 flex-col gap-2.5 overflow-y-auto px-4 pb-4">
-            {jobs.map((job) => (
-              <Clip key={job.id} job={job} />
-            ))}
-          </ul>
+          <ScrollArea className="min-h-0 flex-1">
+            <ul className="flex flex-col gap-2.5 px-4 pb-4">
+              {jobs.map((job) => (
+                <Clip key={job.id} job={job} />
+              ))}
+            </ul>
+          </ScrollArea>
         )}
       </Panel>
-    </div>
+    </StudioLayout>
   )
 }

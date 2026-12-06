@@ -3,6 +3,7 @@
 import { useState } from "react"
 import Image from "next/image"
 
+import { Rail } from "@/components/studio/studio-layout"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { UploadSlot } from "@/components/studio/upload-slot"
 import {
@@ -91,7 +92,7 @@ export function EditRail() {
     : null
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col gap-2.5 overflow-y-auto pb-1">
+    <Rail>
       <RailTabs />
 
       <ToggleGroup
@@ -217,6 +218,6 @@ export function EditRail() {
       </ToggleGroup>
 
       <GenerateButton settings={settings} />
-    </aside>
+    </Rail>
   )
 }
