@@ -1,6 +1,7 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3"
@@ -22,11 +23,44 @@ function bucket() {
   return name
 }
 
-export function videoKey(userId: string, generationId: string) {
-  return `videos/${userId}/${generationId}.mp4`
+const EXTENSIONS: Record<string, string> = {
+  "video/mp4": "mp4",
+  "video/quicktime": "mov",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/wav": "wav",
 }
 
-export async function putVideo(key: string, body: Uint8Array, contentType: string) {
+export function extensionFor(contentType: string) {
+  return EXTENSIONS[contentType.split(";")[0].trim()] ?? "bin"
+}
+
+/** Where every organization's uploads live. */
+export const UPLOADS_ROOT = "uploads/"
+/**
+ * Uploads are references for a generation about to start, not a library:
+ * each one is deleted this long after it was stored.
+ */
+export const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000
+
+/** Where an organization's uploads live. Requests may only reference these. */
+export function uploadPrefix(orgId: string) {
+  return `${UPLOADS_ROOT}${orgId}/`
+}
+
+export function outputKey(
+  orgId: string,
+  generationId: string,
+  index: number,
+  contentType: string
+) {
+  return `generations/${orgId}/${generationId}/${index}.${extensionFor(contentType)}`
+}
+
+export async function putObject(key: string, body: Uint8Array, contentType: string) {
   await getClient().send(
     new PutObjectCommand({
       Bucket: bucket(),
@@ -37,15 +71,43 @@ export async function putVideo(key: string, body: Uint8Array, contentType: strin
   )
 }
 
-export async function deleteVideo(key: string) {
+/** Every file stored under a prefix. */
+export async function listObjects(prefix: string) {
+  const objects: { key: string; size: number; modifiedAt: Date }[] = []
+  let token: string | undefined
+
+  do {
+    const page = await getClient().send(
+      new ListObjectsV2Command({
+        Bucket: bucket(),
+        Prefix: prefix,
+        ContinuationToken: token,
+      })
+    )
+    for (const object of page.Contents ?? []) {
+      if (!object.Key) continue
+      objects.push({
+        key: object.Key,
+        size: object.Size ?? 0,
+        modifiedAt: object.LastModified ?? new Date(),
+      })
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined
+  } while (token)
+
+  return objects
+}
+
+export async function deleteObject(key: string) {
   await getClient().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }))
 }
 
 /**
- * A short-lived link to a stored video. The bucket is private, so every read
- * goes through one of these; `downloadAs` makes the browser save the file.
+ * A short-lived link to a stored file. The bucket is private, so every read,
+ * ours and the model providers', goes through one of these; `downloadAs`
+ * makes the browser save the file.
  */
-export function signVideoUrl(
+export function signUrl(
   key: string,
   { expiresIn, downloadAs }: { expiresIn: number; downloadAs?: string }
 ) {

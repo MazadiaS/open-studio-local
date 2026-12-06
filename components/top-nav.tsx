@@ -1,17 +1,17 @@
 import { Suspense } from "react"
 import Link from "next/link"
-import { Show, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs"
-import { FolderIcon, SearchIcon } from "lucide-react"
+import {
+  OrganizationSwitcher,
+  Show,
+  SignInButton,
+  SignUpButton,
+  UserButton,
+} from "@clerk/nextjs"
 
+import { CreditsPill } from "@/components/credits-pill"
 import { Logo } from "@/components/logo"
 import { NavLink } from "@/components/nav-link"
 import { Button, buttonVariants } from "@/components/ui/button"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/components/ui/input-group"
-import { Kbd } from "@/components/ui/kbd"
 import { cn } from "@/lib/utils"
 
 const navItemClass = cn(
@@ -21,45 +21,40 @@ const navItemClass = cn(
 
 export function TopNav() {
   return (
-    <header className="flex h-15 shrink-0 items-center justify-between gap-4 px-4">
+    <header className="flex h-15 shrink-0 items-center justify-between gap-3 px-4">
       <div className="flex items-center gap-5">
         <Link href="/" className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-          <Logo />
+          {/* The mark alone until there is room for the name. */}
+          <Logo className="max-lg:[&>span:last-child]:hidden" />
         </Link>
-        <nav aria-label="Main" className="flex items-center gap-1">
+        <nav aria-label="Main" className="flex items-center gap-1 max-md:hidden">
           <NavLink href="/" exact className={navItemClass}>
             Explore
           </NavLink>
           <NavLink href="/video" className={navItemClass}>
             Video
           </NavLink>
-          {/* Image and Audio have no screens yet. */}
-          <Button variant="ghost" className={navItemClass}>
+          <NavLink href="/image" className={navItemClass}>
             Image
-          </Button>
-          <Button variant="ghost" className={navItemClass}>
+          </NavLink>
+          <NavLink href="/audio" className={navItemClass}>
             Audio
-          </Button>
+          </NavLink>
         </nav>
       </div>
-      <div className="flex items-center gap-2.5">
-        <InputGroup className="h-9 w-55">
-          <InputGroupAddon>
-            <SearchIcon />
-          </InputGroupAddon>
-          <InputGroupInput placeholder="Search" aria-label="Search" />
-          <InputGroupAddon align="inline-end" className="gap-0.75">
-            <Kbd className="bg-raised text-[11px] text-subtle">⌘</Kbd>
-            <Kbd className="bg-raised text-[11px] text-subtle">K</Kbd>
-          </InputGroupAddon>
-        </InputGroup>
-        <Button variant="secondary" size="lg" className="gap-2 px-3.5 font-semibold">
-          <FolderIcon data-icon="inline-start" className="fill-primary text-primary" />
-          Assets
-        </Button>
+      <div className="flex items-center gap-2 sm:gap-2.5">
         {/* Auth state is read from the request, so it streams in. */}
         <Suspense>
           <Show when="signed-out">
+            <Link
+              href="/pricing"
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "lg" }),
+                "px-3.5 font-semibold"
+              )}
+            >
+              Pricing
+            </Link>
             <SignInButton>
               <Button variant="ghost" size="lg" className="px-3.5 font-semibold">
                 Sign in
@@ -72,6 +67,21 @@ export function TopNav() {
             </SignUpButton>
           </Show>
           <Show when="signed-in">
+            <CreditsPill />
+            <Link
+              href="/pricing"
+              className={cn(
+                buttonVariants({ size: "lg" }),
+                "px-3.5 text-[13px] font-semibold max-sm:hidden"
+              )}
+            >
+              Upgrade
+            </Link>
+            <OrganizationSwitcher
+              hidePersonal
+              afterCreateOrganizationUrl="/"
+              afterSelectOrganizationUrl="/"
+            />
             <UserButton />
           </Show>
         </Suspense>
