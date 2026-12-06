@@ -38,6 +38,11 @@ export const generations = pgTable(
     error: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     completedAt: timestamp({ withTimezone: true }),
+    /**
+     * Set when a member removes a generation that is still pending. The row
+     * stays, hidden, until its run ends, so the run can still be refunded.
+     */
+    removedAt: timestamp({ withTimezone: true }),
   },
   (table) => [
     index("generations_org_kind_created_idx").on(

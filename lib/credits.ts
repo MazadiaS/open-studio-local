@@ -69,15 +69,13 @@ export async function charge(
  * Gives back what a generation was charged. Safe to call more than once: the
  * key lets only the first refund through.
  */
-export async function refund(generation: {
-  id: string
-  orgId: string
-  userId: string
-  credits: number
-}) {
+export async function refund(
+  generation: { id: string; orgId: string; userId: string; credits: number },
+  db: Db | Tx = getDb()
+) {
   if (generation.credits <= 0) return
 
-  await getDb()
+  await db
     .insert(creditLedger)
     .values({
       orgId: generation.orgId,

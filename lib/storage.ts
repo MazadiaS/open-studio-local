@@ -1,6 +1,7 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3"
@@ -37,9 +38,17 @@ export function extensionFor(contentType: string) {
   return EXTENSIONS[contentType.split(";")[0].trim()] ?? "bin"
 }
 
+/** Where every organization's uploads live. */
+export const UPLOADS_ROOT = "uploads/"
+/**
+ * Uploads are references for a generation about to start, not a library:
+ * each one is deleted this long after it was stored.
+ */
+export const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000
+
 /** Where an organization's uploads live. Requests may only reference these. */
 export function uploadPrefix(orgId: string) {
-  return `uploads/${orgId}/`
+  return `${UPLOADS_ROOT}${orgId}/`
 }
 
 export function outputKey(
@@ -60,6 +69,33 @@ export async function putObject(key: string, body: Uint8Array, contentType: stri
       ContentType: contentType,
     })
   )
+}
+
+/** Every file stored under a prefix. */
+export async function listObjects(prefix: string) {
+  const objects: { key: string; size: number; modifiedAt: Date }[] = []
+  let token: string | undefined
+
+  do {
+    const page = await getClient().send(
+      new ListObjectsV2Command({
+        Bucket: bucket(),
+        Prefix: prefix,
+        ContinuationToken: token,
+      })
+    )
+    for (const object of page.Contents ?? []) {
+      if (!object.Key) continue
+      objects.push({
+        key: object.Key,
+        size: object.Size ?? 0,
+        modifiedAt: object.LastModified ?? new Date(),
+      })
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined
+  } while (token)
+
+  return objects
 }
 
 export async function deleteObject(key: string) {

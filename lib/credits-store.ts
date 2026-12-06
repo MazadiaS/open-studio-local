@@ -18,13 +18,18 @@ function subscribe(listener: () => void) {
   }
 }
 
+/** Only the latest load may write, so a slow one cannot undo a newer one. */
+let latestLoad = 0
+
 /** Reloads the active organization's credit balance. */
 export async function refreshCredits() {
+  const load = ++latestLoad
   try {
     const response = await fetch("/api/credits")
-    if (!response.ok) return setBalance(null)
-    const result: { balance: number } = await response.json()
-    setBalance(result.balance)
+    const result: { balance: number } | null = response.ok
+      ? await response.json()
+      : null
+    if (load === latestLoad) setBalance(result ? result.balance : null)
   } catch {
     // Offline or interrupted; the balance already shown stays.
   }
@@ -35,8 +40,13 @@ export function useCredits() {
   const { orgId } = useAuth()
 
   useEffect(() => {
-    if (orgId) void refreshCredits()
-    else setBalance(null)
+    // Either way, a load still out for the previous organization is dropped.
+    if (orgId) {
+      void refreshCredits()
+    } else {
+      latestLoad++
+      setBalance(null)
+    }
   }, [orgId])
 
   return useSyncExternalStore(

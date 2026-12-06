@@ -104,7 +104,10 @@ export async function startJob(settings: GenerationSettings) {
   void refreshCredits()
 }
 
-/** Deletes a generation and its files. A pending one still runs to the end. */
+/**
+ * Deletes a generation and its files. A pending one is hidden instead: a run
+ * that has started still finishes, and one that has not is refunded.
+ */
 export async function removeJob(kind: GenerationKind, id: string) {
   bump(kind)
   setJobs(

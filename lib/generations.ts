@@ -1,11 +1,14 @@
-import { auth, runs } from "@trigger.dev/sdk"
-import { and, desc, eq } from "drizzle-orm"
+import { auth, idempotencyKeys, runs, tasks } from "@trigger.dev/sdk"
+import { and, desc, eq, isNull, or } from "drizzle-orm"
 
 import { refund } from "@/lib/credits"
 import { getDb, schema } from "@/lib/db"
 import type { GenerationRow } from "@/lib/db/schema"
-import type { GenerationKind, Job } from "@/lib/generation"
+import { TASK_IDS, type GenerationKind, type Job } from "@/lib/generation"
 import { deleteObject } from "@/lib/storage"
+
+/** How long a pending row may go without a run before one is looked for. */
+const DISPATCH_GRACE_MS = 2 * 60 * 1000
 
 /** Shapes a row for the browser, with a token to follow it while it runs. */
 export async function toJob(row: GenerationRow): Promise<Job> {
@@ -34,21 +37,63 @@ export async function toJob(row: GenerationRow): Promise<Job> {
 }
 
 /**
- * Marks a pending generation as failed and gives its credits back. Does
- * nothing if it already settled, so the task and the reconciler can both
- * call it.
+ * Hands a generation to its Trigger.dev task and returns the run's id. Keyed
+ * by the generation, so asking again returns the run it already has instead
+ * of starting, and paying for, a second one.
+ */
+export async function dispatch(row: Pick<GenerationRow, "id" | "kind" | "orgId" | "userId">) {
+  const handle = await tasks.trigger(
+    TASK_IDS[row.kind],
+    { generationId: row.id },
+    {
+      tags: [row.orgId, row.userId],
+      // A backlog expires instead of running, and charging, hours later.
+      ttl: "15m",
+      idempotencyKey: await idempotencyKeys.create(row.id, { scope: "global" }),
+    }
+  )
+  return handle.id
+}
+
+/**
+ * Records which run is doing a generation. The run exists by now, so a failed
+ * write is not a failed generation: it is logged, and `reconcile` finds the
+ * run again later.
+ */
+export async function saveRunId(id: string, runId: string) {
+  try {
+    await getDb()
+      .update(schema.generations)
+      .set({ runId })
+      .where(eq(schema.generations.id, id))
+  } catch (error) {
+    console.error("Failed to record the run of generation", id, error)
+  }
+}
+
+/**
+ * Marks a pending generation as failed and gives its credits back, together
+ * or not at all. Does nothing if it already settled, so the task and the
+ * reconciler can both call it.
  */
 export async function failGeneration(id: string, message: string) {
-  const [failed] = await getDb()
-    .update(schema.generations)
-    .set({ status: "error", error: message, completedAt: new Date() })
-    .where(
-      and(eq(schema.generations.id, id), eq(schema.generations.status, "pending"))
-    )
-    .returning()
+  return getDb().transaction(async (tx) => {
+    const [failed] = await tx
+      .update(schema.generations)
+      .set({ status: "error", error: message, completedAt: new Date() })
+      .where(
+        and(eq(schema.generations.id, id), eq(schema.generations.status, "pending"))
+      )
+      .returning()
+    if (!failed) return undefined
 
-  if (failed) await refund(failed)
-  return failed
+    await refund(failed, tx)
+    // The member removed it while it was pending; it was kept only for this.
+    if (failed.removedAt) {
+      await tx.delete(schema.generations).where(eq(schema.generations.id, id))
+    }
+    return failed
+  })
 }
 
 /**
@@ -57,10 +102,21 @@ export async function failGeneration(id: string, message: string) {
  * pending row whose run is over without having done so.
  */
 async function reconcile(row: GenerationRow): Promise<GenerationRow> {
-  if (row.status !== "pending" || !row.runId) return row
+  if (row.status !== "pending") return row
 
   try {
-    const run = await runs.retrieve(row.runId)
+    let runId = row.runId
+    if (!runId) {
+      // The request that created it is probably still handing it over.
+      if (Date.now() - row.createdAt.getTime() < DISPATCH_GRACE_MS) return row
+      // Its run was never recorded. This returns that run, or starts the one
+      // the organization paid for if the handover never happened.
+      runId = await dispatch(row)
+      await saveRunId(row.id, runId)
+      row = { ...row, runId }
+    }
+
+    const run = await runs.retrieve(runId)
     if (!run.isCompleted || run.isSuccess) return row
 
     const settled = await failGeneration(
@@ -89,12 +145,21 @@ export async function listJobs(orgId: string, kind: GenerationKind) {
     .select()
     .from(schema.generations)
     .where(
-      and(eq(schema.generations.orgId, orgId), eq(schema.generations.kind, kind))
+      and(
+        eq(schema.generations.orgId, orgId),
+        eq(schema.generations.kind, kind),
+        // Removed ones are loaded while pending, only to be reconciled.
+        or(
+          isNull(schema.generations.removedAt),
+          eq(schema.generations.status, "pending")
+        )
+      )
     )
     .orderBy(desc(schema.generations.createdAt))
     .limit(100)
 
-  return Promise.all(rows.map(async (row) => toJob(await reconcile(row))))
+  const reconciled = await Promise.all(rows.map(reconcile))
+  return Promise.all(reconciled.filter((row) => !row.removedAt).map(toJob))
 }
 
 /** Removes stored files, logging rather than failing on one that will not go. */

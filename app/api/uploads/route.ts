@@ -1,5 +1,12 @@
+import { getBalance } from "@/lib/credits"
 import { requireMember } from "@/lib/server/session"
-import { extensionFor, putObject, uploadPrefix } from "@/lib/storage"
+import {
+  UPLOAD_TTL_MS,
+  extensionFor,
+  listObjects,
+  putObject,
+  uploadPrefix,
+} from "@/lib/storage"
 
 const MB = 1024 * 1024
 
@@ -11,6 +18,12 @@ const LIMITS: Record<string, number> = {
   "video/mp4": 100 * MB,
   "video/quicktime": 100 * MB,
 }
+
+/**
+ * What one organization may hold at a time. Uploads expire after a day (see
+ * the `sweep-uploads` task), so this is also the most it can add in a day.
+ */
+const QUOTA = { bytes: 2048 * MB, files: 200 }
 
 /**
  * Stores a reference image or clip in the organization's part of the bucket
@@ -41,7 +54,33 @@ export async function POST(request: Request) {
     )
   }
 
-  const key = `${uploadPrefix(member.orgId)}${crypto.randomUUID()}.${extensionFor(file.type)}`
+  // Storage is paid for by generations, so an organization that cannot
+  // start one has no use for a reference, and no allowance to store it.
+  if ((await getBalance(member.orgId)) <= 0) {
+    return Response.json(
+      { error: "Add credits to upload references.", code: "insufficient_credits" },
+      { status: 402 }
+    )
+  }
+
+  const prefix = uploadPrefix(member.orgId)
+  const expired = Date.now() - UPLOAD_TTL_MS
+  // Expired files are on their way out and do not count.
+  const stored = (await listObjects(prefix)).filter(
+    (object) => object.modifiedAt.getTime() > expired
+  )
+  const bytes = stored.reduce((total, object) => total + object.size, 0)
+  if (stored.length >= QUOTA.files || bytes + file.size > QUOTA.bytes) {
+    return Response.json(
+      {
+        error:
+          "Your organization has reached its limit for reference uploads. They clear a day after they are added.",
+      },
+      { status: 429 }
+    )
+  }
+
+  const key = `${prefix}${crypto.randomUUID()}.${extensionFor(file.type)}`
   await putObject(key, new Uint8Array(await file.arrayBuffer()), file.type)
 
   return Response.json({ key })

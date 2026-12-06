@@ -1,4 +1,3 @@
-import { tasks } from "@trigger.dev/sdk"
 import { eq } from "drizzle-orm"
 
 import {
@@ -11,13 +10,12 @@ import { InsufficientCreditsError, charge, refund } from "@/lib/credits"
 import { getDb, schema } from "@/lib/db"
 import {
   GENERATION_KINDS,
-  TASK_IDS,
   creditCost,
   parseGenerationSettings,
   type GenerationKind,
   type GenerationSettings,
 } from "@/lib/generation"
-import { listJobs, toJob } from "@/lib/generations"
+import { dispatch, listJobs, saveRunId, toJob } from "@/lib/generations"
 import { requireMember } from "@/lib/server/session"
 import { uploadPrefix } from "@/lib/storage"
 
@@ -101,33 +99,35 @@ export async function POST(request: Request) {
     )
   }
 
+  let runId
   try {
-    const handle = await tasks.trigger(
-      TASK_IDS[settings.kind],
-      { generationId: created.id },
-      {
-        tags: [orgId, userId],
-        // A backlog expires instead of running, and charging, hours later.
-        ttl: "15m",
-      }
-    )
-    await db
-      .update(schema.generations)
-      .set({ runId: handle.id })
-      .where(eq(schema.generations.id, created.id))
-
-    return Response.json({ job: await toJob({ ...created, runId: handle.id }) })
+    runId = await dispatch(created)
   } catch (error) {
     console.error("Failed to start generation", error)
-    // Nothing is running for this row: give the credits back and drop it.
-    await refund(created).catch(() => {})
+    // Nothing is running for this row: give the credits back and drop it,
+    // together. If the handover did go through, its run finds no row and stops.
     await db
-      .delete(schema.generations)
-      .where(eq(schema.generations.id, created.id))
-      .catch(() => {})
+      .transaction(async (tx) => {
+        await refund(created, tx)
+        await tx
+          .delete(schema.generations)
+          .where(eq(schema.generations.id, created.id))
+      })
+      .catch((error) => console.error("Failed to undo generation", error))
     return Response.json(
       { error: "Could not start the generation. You were not charged." },
       { status: 502 }
     )
   }
+
+  // The run exists from here on, so the generation stays recorded and charged
+  // whatever else goes wrong; the task settles it when the run ends.
+  await saveRunId(created.id, runId)
+  const job = await toJob({ ...created, runId }).catch((error) => {
+    console.error("Failed to create a run token", error)
+    // Without a token the browser cannot follow the run, only reload the job.
+    return toJob(created)
+  })
+
+  return Response.json({ job })
 }
