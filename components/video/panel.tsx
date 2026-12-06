@@ -4,7 +4,20 @@ import { NavLink } from "@/components/nav-link"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
-/** The toolbar row at the top of the main panel on every /video screen. */
+/** The main panel beside the control rail on every studio screen. */
+export function Panel({ className, ...props }: React.ComponentProps<"section">) {
+  return (
+    <section
+      className={cn(
+        "flex min-w-0 flex-1 flex-col overflow-clip rounded-[16px] border bg-panel",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+/** The toolbar row at the top of the main panel. */
 export function PanelHeader({
   className,
   ...props

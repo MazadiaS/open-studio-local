@@ -29,7 +29,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${inter.variable} ${spaceGrotesk.variable} dark h-full antialiased`}
     >
       <body className="flex h-full flex-col">
-        <ClerkProvider appearance={{ theme: shadcn }}>{children}</ClerkProvider>
+        <ClerkProvider
+          appearance={{ theme: shadcn }}
+          taskUrls={{
+            "choose-organization": "/session-tasks/choose-organization",
+          }}
+        >
+          {children}
+        </ClerkProvider>
       </body>
     </html>
   );
