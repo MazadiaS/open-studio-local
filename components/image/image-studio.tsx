@@ -4,6 +4,7 @@ import { useState } from "react"
 import { DownloadIcon, MinusIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 
 import { GenerateButton } from "@/components/studio/generate-button"
+import { MediaViewer } from "@/components/studio/media-viewer"
 import { OptionSelect } from "@/components/studio/option-select"
 import { RunStatus } from "@/components/studio/run-status"
 import { UploadSlot } from "@/components/studio/upload-slot"
@@ -48,6 +49,7 @@ function RemoveButton({ job }: { job: Job }) {
 
 /** One job's tiles: its images, or a placeholder per image while it runs. */
 function JobTiles({ job }: { job: Job }) {
+  const [viewing, setViewing] = useState<number | null>(null)
   const settings = job.settings as ImageSettings
   const style = { aspectRatio: settings.aspectRatio.replace(":", " / ") }
   const model = getImageModel(settings.model)?.name ?? settings.model
@@ -97,16 +99,27 @@ function JobTiles({ job }: { job: Job }) {
     )
   }
 
-  return job.outputs.map((output) => (
+  return job.outputs.map((output, index) => (
     <li key={output.url} style={style} className={cn(tileClass, "group")}>
-      {/* Served through a signed redirect, which the image optimizer cannot follow. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={output.url}
-        alt={settings.prompt}
-        loading="lazy"
-        className="size-full object-cover"
-      />
+      <button
+        type="button"
+        aria-label="Open image"
+        onClick={() => setViewing(index)}
+        className="size-full cursor-zoom-in outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+      >
+        {/* Served through a signed redirect, which the image optimizer cannot follow. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={output.url}
+          alt={settings.prompt}
+          loading="lazy"
+          className="size-full object-cover"
+        />
+      </button>
+      {/* One viewer per job, so stepping stays within its batch. */}
+      {index === 0 && (
+        <MediaViewer job={job} index={viewing} onIndexChange={setViewing} />
+      )}
       <div className="absolute top-2.5 right-2.5 flex gap-1.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
         <a
           href={`${output.url}&download`}

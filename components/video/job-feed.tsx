@@ -1,6 +1,7 @@
 "use client"
 
-import { CheckIcon, DownloadIcon, TriangleAlertIcon } from "lucide-react"
+import { useState } from "react"
+import { CheckIcon, DownloadIcon, PlayIcon, TriangleAlertIcon } from "lucide-react"
 
 import { buttonVariants } from "@/components/ui/button"
 import {
@@ -12,6 +13,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { JobMeta } from "@/components/studio/job-meta"
+import { MediaViewer } from "@/components/studio/media-viewer"
 import { RunStatus } from "@/components/studio/run-status"
 import { EDIT_MODES, EDIT_STEPS, getVideoModel } from "@/lib/catalog"
 import { editDuration, type Job } from "@/lib/generation"
@@ -111,18 +113,33 @@ function PendingFrame({ job }: { job: Job }) {
 }
 
 function JobFrame({ job }: { job: Job }) {
+  const [viewing, setViewing] = useState<number | null>(null)
   const output = job.outputs[0]
 
   if (job.status === "completed" && output) {
     return (
-      <div className={cn(frameClass, "bg-black")}>
-        <video
-          src={output.url}
-          controls
-          playsInline
-          aria-label={job.settings.prompt}
-          className="size-full object-contain"
-        />
+      <div className={cn(frameClass, "group bg-black")}>
+        <button
+          type="button"
+          aria-label="Open video"
+          onClick={() => setViewing(0)}
+          className="absolute inset-0 flex items-center justify-center outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        >
+          {/* The first frame as a still; the viewer does the playing. */}
+          <video
+            src={`${output.url}#t=0.1`}
+            preload="metadata"
+            muted
+            playsInline
+            tabIndex={-1}
+            aria-hidden="true"
+            className="pointer-events-none size-full object-contain"
+          />
+          <span className="absolute flex size-16 items-center justify-center rounded-full bg-background/55 backdrop-blur-sm transition-transform group-hover:scale-105">
+            <PlayIcon className="size-6 translate-x-0.5 fill-current" />
+          </span>
+        </button>
+        <MediaViewer job={job} index={viewing} onIndexChange={setViewing} />
         <a
           href={`${output.url}&download`}
           aria-label="Download"
