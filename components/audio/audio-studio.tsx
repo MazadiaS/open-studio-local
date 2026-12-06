@@ -225,7 +225,8 @@ export function AudioStudio() {
           options={SPEECH_MODELS.map((candidate) => ({
             value: candidate.id,
             label: candidate.name,
-            description: `${candidate.description} · ${toCredits(1000 * candidate.usdPerChar)} credits per 1,000 characters`,
+            description: candidate.description,
+            meta: `${formatCredits(toCredits(1000 * candidate.usdPerChar))} / 1,000 chars`,
           }))}
         />
 

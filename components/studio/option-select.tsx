@@ -10,7 +10,13 @@ import {
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 
-type Option<T> = { value: T; label: string; description?: string }
+type Option<T> = {
+  value: T
+  label: string
+  description?: string
+  /** A short figure shown beside the label, such as the price. */
+  meta?: string
+}
 
 type OptionSelectProps<T extends string | number> = {
   label: string
@@ -58,13 +64,25 @@ export function OptionSelect<T extends string | number>({
           <SelectValue />
         )}
       </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false}>
+      <SelectContent
+        alignItemWithTrigger={false}
+        align="start"
+        // Descriptions need room even under a narrow trigger.
+        className={cn(options.some((option) => option.description) && "min-w-72")}
+      >
         <SelectGroup>
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.description ? (
-                <span className="flex flex-col gap-0.5 py-0.5">
-                  <span className="font-medium">{option.label}</span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5 whitespace-normal">
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="font-medium">{option.label}</span>
+                    {option.meta && (
+                      <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+                        {option.meta}
+                      </span>
+                    )}
+                  </span>
                   <span className="text-xs text-muted-foreground">
                     {option.description}
                   </span>
