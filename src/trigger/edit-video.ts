@@ -99,6 +99,12 @@ export const editVideoTask = task({
     const [clipUrl, ...referenceUrls] = await Promise.all(
       [settings.clip, ...settings.references].map(referenceUrl)
     )
+    // Paths only: the query string is the signature.
+    logger.info("References signed", {
+      clip: new URL(clipUrl).pathname,
+      reference: new URL(referenceUrls[0]).pathname,
+      references: referenceUrls.length,
+    })
 
     reportStep(EDIT_STEPS[1])
     const direction = await writeDirection(settings, clipUrl, referenceUrls)
