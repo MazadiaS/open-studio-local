@@ -7,11 +7,20 @@ import { extensionFor, signUrl } from "@/lib/storage"
 /** How long a signed bucket link works, in seconds. */
 const LINK_TTL = 60 * 60
 
+/** A file name from the first words of a prompt, such as `neon-city-at-night`. */
+function fileName(prompt: string) {
+  return prompt
+    .toLowerCase()
+    .match(/[a-z0-9]+/g)!
+    .slice(0, 6)
+    .join("-")
+}
+
 /**
  * The permanent address of a generation's result; `?i=` picks one of several.
  * The bucket is private, so this checks the file is the organization's and
  * redirects to a fresh signed link; the link expires, this address does not.
- * `?download` saves the file instead.
+ * `?download` saves the file instead, named after its prompt.
  */
 export async function GET(
   request: Request,
@@ -22,7 +31,10 @@ export async function GET(
 
   const { id } = await params
   const [generation] = await getDb()
-    .select({ outputs: schema.generations.outputs })
+    .select({
+      outputs: schema.generations.outputs,
+      settings: schema.generations.settings,
+    })
     .from(schema.generations)
     .where(
       and(
@@ -44,7 +56,7 @@ export async function GET(
   const url = await signUrl(output.key, {
     expiresIn: LINK_TTL,
     downloadAs: query.has("download")
-      ? `openstudio-${id}-${index + 1}.${extensionFor(output.contentType)}`
+      ? `${fileName(generation.settings.prompt)}-${index + 1}.${extensionFor(output.contentType)}`
       : undefined,
   })
 
