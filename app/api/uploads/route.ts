@@ -25,6 +25,16 @@ const LIMITS: Record<string, number> = {
  */
 const QUOTA = { bytes: 2048 * MB, files: 200 }
 
+/** The file's own name, made safe for a key: `My%20Clip.mp4` becomes `my-clip`. */
+function baseName(file: File) {
+  return decodeURIComponent(file.name)
+    .replace(/\.[^.]+$/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+}
+
 /**
  * Stores a reference image or clip in the organization's part of the bucket
  * and returns its key, which a generation request can then point at.
@@ -80,7 +90,8 @@ export async function POST(request: Request) {
     )
   }
 
-  const key = `${prefix}${crypto.randomUUID()}.${extensionFor(file.type)}`
+  // The name is only there to make the bucket readable; the uuid keeps it unique.
+  const key = `${prefix}${crypto.randomUUID()}-${baseName(file)}.${extensionFor(file.type)}`
   await putObject(key, new Uint8Array(await file.arrayBuffer()), file.type)
 
   return Response.json({ key })
