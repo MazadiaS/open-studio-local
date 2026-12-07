@@ -1,7 +1,12 @@
 import { generateText } from "ai"
 import { AbortTaskRunError, logger, task } from "@trigger.dev/sdk"
 
-import { DIRECTOR_MODEL, RESOLUTIONS, getVideoModel } from "@/lib/catalog"
+import {
+  DIRECTOR_MODEL,
+  RESOLUTIONS,
+  getVideoModel,
+  type AspectRatio,
+} from "@/lib/catalog"
 import { getPreset } from "@/lib/presets"
 import {
   completeGeneration,
@@ -30,6 +35,38 @@ async function enhance(prompt: string) {
     logger.warn("Enhancing the prompt failed, using it as written", { error })
     return prompt
   }
+}
+
+/** Width and height of a PNG or JPEG, read from its header. */
+function imageSize(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  // PNG: the IHDR chunk follows the 8-byte signature.
+  if (view.getUint32(0) === 0x89504e47) {
+    return { width: view.getUint32(16), height: view.getUint32(20) }
+  }
+  // JPEG: walk the segments to the frame header (SOF0 to SOF3).
+  let offset = 2
+  for (;;) {
+    const marker = view.getUint16(offset)
+    if (marker >= 0xffc0 && marker <= 0xffc3) {
+      return { width: view.getUint16(offset + 7), height: view.getUint16(offset + 5) }
+    }
+    offset += 2 + view.getUint16(offset + 2)
+  }
+}
+
+/** The ratio a model offers that is closest to the start frame's shape. */
+async function frameRatio(url: string, ratios: readonly AspectRatio[]) {
+  const response = await fetch(url)
+  if (!response.ok) {
+    throw new AbortTaskRunError("The start frame could not be read.")
+  }
+  const { width, height } = imageSize(new Uint8Array(await response.arrayBuffer()))
+  const distance = (ratio: AspectRatio) => {
+    const [w, h] = ratio.split(":").map(Number)
+    return Math.abs(Math.log(w / h / (width / height)))
+  }
+  return ratios.reduce((best, ratio) => (distance(ratio) < distance(best) ? ratio : best))
 }
 
 /**
@@ -70,9 +107,13 @@ export const generateVideoTask = task({
       duration: settings.duration,
       resolution: RESOLUTIONS[settings.resolution],
       generateAudio: settings.audio,
-      // With a start frame, models that can take the ratio from it must.
-      aspectRatio:
-        startFrame && model.adaptiveRatio ? "adaptive" : settings.aspectRatio,
+      // With a start frame, the video keeps its shape: models that can take
+      // the ratio from it do, and the others get the closest one they offer.
+      aspectRatio: !startFrame
+        ? settings.aspectRatio
+        : model.adaptiveRatio
+          ? "adaptive"
+          : await frameRatio(startFrame, model.aspectRatios),
       ...(startFrame && endFrame
         ? {
             prompt: text,
