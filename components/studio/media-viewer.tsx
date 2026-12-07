@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
   CheckIcon,
   ChevronLeftIcon,
@@ -150,6 +150,12 @@ export function MediaViewer({ job, index, onIndexChange }: MediaViewerProps) {
 
   const step = (by: number) =>
     index !== null && onIndexChange((index + by + count) % count)
+
+  // Warm the next image so stepping to it does not flash.
+  useEffect(() => {
+    if (!isImage || index === null || count < 2) return
+    new Image().src = job.outputs[index + 1].url
+  }, [isImage, index, count, job.outputs])
 
   return (
     <Dialog
