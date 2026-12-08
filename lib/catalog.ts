@@ -144,6 +144,27 @@ export const EDIT_STEPS = [
 export const EDIT_CLIP_SECONDS = { min: 4, max: 30 } as const
 export const EDIT_MAX_REFERENCES = 4
 
+// -------------------------------------------------------------- studios
+
+/** Seedance behind Cinema Studio: long clips, both frames, native audio. */
+export const CINEMA_MODEL = VIDEO_MODELS[0]
+/** Marketing Studio needs a model that takes product images as references. */
+export const MARKETING_MODEL = VIDEO_MODELS[0]
+/** Ads are short: the lengths Marketing Studio offers. */
+export const MARKETING_DURATIONS = [5, 10, 15] as const
+/** The models that speak: they generate a voice with the picture. */
+export const LIPSYNC_MODELS: readonly VideoModel[] = [VIDEO_MODELS[1], VIDEO_MODELS[0]]
+/** A talking clip is one line, so the long durations are left out. */
+export const LIPSYNC_MAX_SECONDS = 15
+
+export function getLipsyncModel(id: string) {
+  return LIPSYNC_MODELS.find((model) => model.id === id)
+}
+
+export function lipsyncDurations(model: VideoModel) {
+  return model.durations.filter((duration) => duration <= LIPSYNC_MAX_SECONDS)
+}
+
 // ---------------------------------------------------------------- image
 
 export const IMAGE_ASPECT_RATIOS = ["1:1", "3:4", "4:3", "9:16", "16:9"] as const

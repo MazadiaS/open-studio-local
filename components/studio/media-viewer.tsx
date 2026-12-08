@@ -31,6 +31,7 @@ import {
 import { editDuration, type Job } from "@/lib/generation"
 import { removeJob } from "@/lib/jobs"
 import { getPreset } from "@/lib/presets"
+import { describeStudioJob, isStudioSettings } from "@/lib/studio-jobs"
 import { cn } from "@/lib/utils"
 
 /** The name and facts the viewer shows for a job. */
@@ -88,6 +89,19 @@ function describe(job: Job) {
             ? String(settings.references.length)
             : "None",
         },
+        created,
+      ],
+    }
+  }
+  if (isStudioSettings(settings)) {
+    const { title, type } = describeStudioJob(settings)
+    return {
+      title,
+      type,
+      ratio: settings.aspectRatio,
+      details: [
+        { label: "Duration", value: `${settings.duration}s` },
+        { label: "Resolution", value: settings.resolution },
         created,
       ],
     }
