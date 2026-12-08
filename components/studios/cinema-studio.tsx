@@ -34,6 +34,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Toggle } from "@/components/ui/toggle"
 import { CINEMA_MODEL, type AspectRatio, type Resolution } from "@/lib/catalog"
 import { creditCost, type CinemaSettings } from "@/lib/generation"
+import { pickedGenre } from "@/lib/studio-draft"
 import {
   CINEMA_APERTURES,
   CINEMA_CAMERAS,
@@ -296,7 +297,8 @@ function StartFrame({
  * the scene in the composer, and generate. Shots collect in a grid below.
  */
 export function CinemaStudio() {
-  const [genre, setGenre] = useState(CINEMA_GENRES[0].id)
+  // Explore can open the studio with a genre already picked.
+  const [genre, setGenre] = useState(() => pickedGenre() ?? CINEMA_GENRES[0].id)
   const [prompt, setPrompt] = useState("")
   const [audio, setAudio] = useState(true)
   const [startFrame, setStartFrame] = useState<Upload | null>(null)
