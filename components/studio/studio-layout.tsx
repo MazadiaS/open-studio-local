@@ -23,8 +23,8 @@ export function StudioLayout({ children }: { children: React.ReactNode }) {
 /** The form column of a studio. */
 export function Rail({ className, ...props }: React.ComponentProps<"aside">) {
   return (
-    <ScrollArea className="shrink-0 max-lg:mx-auto max-lg:w-full max-lg:max-w-2xl max-lg:group-has-[[data-mobile-pane]]/studio:hidden lg:w-80">
-      <aside className={cn("flex flex-col gap-2.5 pb-1", className)} {...props} />
+    <ScrollArea className="shrink-0 max-lg:mx-auto max-lg:w-full max-lg:max-w-2xl max-lg:group-has-[[data-mobile-pane]]/studio:hidden lg:w-83">
+      <aside className={cn("flex flex-col gap-2.5 pb-1 lg:pr-3", className)} {...props} />
     </ScrollArea>
   )
 }
