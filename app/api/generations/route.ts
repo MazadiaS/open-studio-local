@@ -2,10 +2,12 @@ import { eq } from "drizzle-orm"
 
 import {
   getImageModel,
+  getLipsyncModel,
   getSpeechModel,
   getVideoModel,
   EDIT_MODEL,
 } from "@/lib/catalog"
+import { getAdFormat } from "@/lib/studios"
 import { InsufficientCreditsError, charge, refund } from "@/lib/credits"
 import { getDb, schema } from "@/lib/db"
 import {
@@ -30,6 +32,12 @@ function describe(settings: GenerationSettings) {
       return `Image · ${getImageModel(settings.model)!.name}`
     case "audio":
       return `Voiceover · ${getSpeechModel(settings.model)!.name}`
+    case "cinema":
+      return "Cinema Studio"
+    case "lipsync":
+      return `Lipsync Studio · ${getLipsyncModel(settings.model)!.name}`
+    case "marketing":
+      return `Marketing Studio · ${getAdFormat(settings.format)!.name}`
   }
 }
 

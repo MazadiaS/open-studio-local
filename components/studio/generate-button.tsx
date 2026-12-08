@@ -22,6 +22,8 @@ type GenerateButtonProps = {
   onStarted?: () => void
   /** Puts the cost on its own line, for the tall button in the image bar. */
   tall?: boolean
+  /** One row with no balance under it, for a button that sits in a toolbar. */
+  inline?: boolean
   className?: string
 }
 
@@ -34,6 +36,7 @@ export function GenerateButton({
   estimate,
   onStarted,
   tall = false,
+  inline = false,
   className,
 }: GenerateButtonProps) {
   const clerk = useClerk()
@@ -84,7 +87,7 @@ export function GenerateButton({
           "mb-0.75 shrink-0 text-[15px] font-semibold shadow-[0_3px_0_var(--color-primary-shadow)]",
           tall
             ? "rounded-[14px] max-sm:h-12 max-sm:gap-2.5 sm:h-auto sm:flex-1 sm:flex-col sm:gap-1"
-            : "h-12 gap-2.5 rounded-[12px]"
+            : cn("h-12 gap-2.5 rounded-[12px]", inline && "h-10.5 px-5.5")
         )}
       >
         {starting ? (
@@ -116,6 +119,7 @@ export function GenerateButton({
         </p>
       ) : (
         !tall &&
+        !inline &&
         balance !== null && (
           <p className="text-center text-xs/4.5 text-muted-foreground">
             {balance.toLocaleString()} credits left
