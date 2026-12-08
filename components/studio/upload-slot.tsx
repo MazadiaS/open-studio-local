@@ -19,6 +19,8 @@ type UploadSlotProps = {
   onChange: (upload: Upload | null) => void
   /** Returns why a clip of this length is refused, or null to accept it. */
   check?: (duration: number | undefined) => string | null
+  /** Told when an upload starts and when it ends, so a form can wait for it. */
+  onUploadingChange?: (uploading: boolean) => void
   optional?: boolean
   disabled?: boolean
   className?: string
@@ -31,6 +33,7 @@ export function UploadSlot({
   value,
   onChange,
   check,
+  onUploadingChange,
   optional = false,
   disabled = false,
   className,
@@ -44,6 +47,7 @@ export function UploadSlot({
   async function pick(file: File | undefined) {
     if (!file) return
     setUploading(true)
+    onUploadingChange?.(true)
     setError(null)
     try {
       onChange(await uploadFile(file, check))
@@ -51,6 +55,7 @@ export function UploadSlot({
       setError(cause instanceof Error ? cause.message : "The upload failed.")
     } finally {
       setUploading(false)
+      onUploadingChange?.(false)
     }
   }
 

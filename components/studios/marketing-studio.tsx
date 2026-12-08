@@ -41,13 +41,17 @@ export function MarketingStudio() {
   const router = useRouter()
   const [format, setFormat] = useState(MARKETING_FORMATS[0].id)
   const [products, setProducts] = useState<Upload[]>([])
+  /** How many product photos are uploading right now. */
+  const [uploading, setUploading] = useState(0)
   const [brief, setBrief] = useState("")
   const [duration, setDuration] = useState<number>(MARKETING_DURATIONS[0])
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("9:16")
   const [resolution, setResolution] = useState<Resolution>("720p")
 
+  // A photo still uploading is not in `products` yet: Generate waits for it,
+  // or the ad would be made, and charged, from the earlier photos alone.
   const settings: MarketingSettings | null =
-    products.length > 0
+    products.length > 0 && uploading === 0
       ? {
           kind: "marketing",
           prompt: brief.trim(),
@@ -131,14 +135,16 @@ export function MarketingStudio() {
         </div>
 
         <div className="flex shrink-0 gap-2">
-          {products.map((product, index) => (
+          {products.map((product) => (
             <UploadSlot
               key={product.key}
               kind="image"
               label="Product"
               value={product}
               onChange={() =>
-                setProducts(products.filter((_, at) => at !== index))
+                setProducts((current) =>
+                  current.filter((candidate) => candidate.key !== product.key)
+                )
               }
               className={slotClass}
             />
@@ -150,8 +156,13 @@ export function MarketingStudio() {
               kind="image"
               label={products.length === 0 ? "Product" : "Add photo"}
               value={null}
+              // Appended to the list as it is when the upload lands, so a
+              // photo removed in the meantime is not brought back.
               onChange={(upload) =>
-                upload && setProducts([...products, upload])
+                upload && setProducts((current) => [...current, upload])
+              }
+              onUploadingChange={(busy) =>
+                setUploading((count) => count + (busy ? 1 : -1))
               }
               className={slotClass}
             />

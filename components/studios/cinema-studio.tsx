@@ -212,9 +212,11 @@ function RigPicker({
 function StartFrame({
   value,
   onChange,
+  onUploadingChange,
 }: {
   value: Upload | null
   onChange: (upload: Upload | null) => void
+  onUploadingChange: (uploading: boolean) => void
 }) {
   const id = useId()
   const clerk = useClerk()
@@ -225,6 +227,7 @@ function StartFrame({
   async function pick(file: File | undefined) {
     if (!file) return
     setUploading(true)
+    onUploadingChange(true)
     setError(null)
     try {
       onChange(await uploadFile(file))
@@ -232,6 +235,7 @@ function StartFrame({
       setError(cause instanceof Error ? cause.message : "The upload failed.")
     } finally {
       setUploading(false)
+      onUploadingChange(false)
     }
   }
 
@@ -296,6 +300,7 @@ export function CinemaStudio() {
   const [prompt, setPrompt] = useState("")
   const [audio, setAudio] = useState(true)
   const [startFrame, setStartFrame] = useState<Upload | null>(null)
+  const [uploadingFrame, setUploadingFrame] = useState(false)
   const [camera, setCamera] = useState(CINEMA_CAMERAS[0].id)
   const [lens, setLens] = useState(CINEMA_LENSES[0].id)
   const [focal, setFocal] = useState(CINEMA_FOCALS[0].id)
@@ -393,12 +398,18 @@ export function CinemaStudio() {
           <div className="flex min-w-0 flex-1 flex-col gap-3.5">
             <ComposerPrompt
               value={prompt}
+              // The server refuses a longer scene.
+              maxLength={4000}
               onChange={(event) => setPrompt(event.target.value)}
               placeholder="Describe your scene, like “A detective studies a photograph under a desk lamp”"
               aria-label="Scene"
             />
             <div className="flex flex-wrap items-center gap-1.5">
-              <StartFrame value={startFrame} onChange={setStartFrame} />
+              <StartFrame
+                value={startFrame}
+                onChange={setStartFrame}
+                onUploadingChange={setUploadingFrame}
+              />
               <OptionSelect
                 label="Aspect ratio"
                 value={aspectRatio}
@@ -440,7 +451,9 @@ export function CinemaStudio() {
           </div>
           <GenerateButton
             tall
-            settings={prompt.trim() ? settings : null}
+            // A frame still uploading is not in the settings yet: wait for it,
+            // or the shot would be generated, and charged, without it.
+            settings={prompt.trim() && !uploadingFrame ? settings : null}
             estimate={creditCost(settings)}
             onStarted={() => setPrompt("")}
           />
