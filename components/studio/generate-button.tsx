@@ -3,6 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useAuth, useClerk } from "@clerk/nextjs"
+import * as Sentry from "@sentry/nextjs"
 import { SparkleIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -57,6 +58,10 @@ export function GenerateButton({
       await startJob(settings)
       onStarted?.()
     } catch (cause) {
+      // A StartError is the server saying no; anything else is a bug.
+      if (!(cause instanceof StartError)) {
+        Sentry.captureException(cause, { tags: { feature: "generate", kind: settings.kind } })
+      }
       setError(
         cause instanceof StartError
           ? cause
