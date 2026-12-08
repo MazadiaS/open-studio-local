@@ -7,13 +7,14 @@ import { extensionFor, signUrl } from "@/lib/storage"
 /** How long a signed bucket link works, in seconds. */
 const LINK_TTL = 60 * 60
 
-/** A file name from the first words of a prompt, such as `neon-city-at-night`. */
+/**
+ * A file name from the first words of a prompt, such as `neon-city-at-night`.
+ * Prompts with no ASCII letters or digits (empty video-edit prompts, emoji,
+ * non-Latin scripts) fall back to `generation`, keeping the header ASCII.
+ */
 function fileName(prompt: string) {
-  return prompt
-    .toLowerCase()
-    .match(/[a-z0-9]+/g)!
-    .slice(0, 6)
-    .join("-")
+  const words = prompt.toLowerCase().match(/[a-z0-9]+/g) ?? []
+  return words.slice(0, 6).join("-") || "generation"
 }
 
 /**
