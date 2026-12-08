@@ -2,7 +2,8 @@ import {
   experimental_getVideoStatus as getVideoStatus,
   experimental_startVideo as startVideo,
 } from "ai"
-import { AbortTaskRunError, logger, metadata, wait } from "@trigger.dev/sdk"
+import { AbortTaskRunError, metadata, wait } from "@trigger.dev/sdk"
+import { log } from "./log"
 import { and, eq, isNull } from "drizzle-orm"
 
 import { getDb, schema } from "@/lib/db"
@@ -75,7 +76,7 @@ export async function completeGeneration(row: GenerationRow, files: GeneratedFil
     Promise.all(
       outputs.map((output) =>
         deleteObject(output.key).catch((error) =>
-          logger.error("Failed to delete a stored result", { key: output.key, error })
+          log.error("Failed to delete a stored result", { key: output.key, error })
         )
       )
     )
@@ -88,7 +89,7 @@ export async function completeGeneration(row: GenerationRow, files: GeneratedFil
           break
         } catch (error) {
           if (attempt === 3) throw error
-          logger.warn("Storing a result failed, retrying", { error, attempt })
+          log.warn("Storing a result failed, retrying", { error, attempt })
           await new Promise((resolve) => setTimeout(resolve, attempt * 2000))
         }
       }
@@ -148,7 +149,7 @@ export async function generateVideo(
   request: Parameters<typeof startVideo>[0] & { model: string }
 ): Promise<GeneratedFile> {
   const { operation } = await startVideo(request)
-  logger.info("Video generation started", { operation })
+  log.info("Video generation started", { operation })
 
   const deadline = Date.now() + VIDEO_TIMEOUT_MS
 
@@ -160,7 +161,7 @@ export async function generateVideo(
       result = await getVideoStatus(request.model, { operation })
     } catch (error) {
       // A failed check is retried on the next tick rather than failing the run.
-      logger.warn("Video status check failed", { error })
+      log.warn("Video status check failed", { error })
       continue
     }
 
@@ -180,7 +181,7 @@ export async function generateVideo(
         return await readVideo(video)
       } catch (error) {
         if (attempt === 3) throw error
-        logger.warn("Reading the video failed, retrying", { error, attempt })
+        log.warn("Reading the video failed, retrying", { error, attempt })
         await new Promise((resolve) => setTimeout(resolve, attempt * 2000))
       }
     }

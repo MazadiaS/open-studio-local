@@ -1,5 +1,6 @@
 import { generateText } from "ai"
-import { AbortTaskRunError, logger, task } from "@trigger.dev/sdk"
+import { AbortTaskRunError, task } from "@trigger.dev/sdk"
+import { log } from "./log"
 
 import {
   DIRECTOR_MODEL,
@@ -32,7 +33,7 @@ async function enhance(prompt: string) {
     })
     return text.trim() || prompt
   } catch (error) {
-    logger.warn("Enhancing the prompt failed, using it as written", { error })
+    log.warn("Enhancing the prompt failed, using it as written", { error })
     return prompt
   }
 }

@@ -1,4 +1,5 @@
-import { logger, schedules } from "@trigger.dev/sdk"
+import { schedules } from "@trigger.dev/sdk"
+import { log } from "./log"
 
 import {
   UPLOADS_ROOT,
@@ -28,7 +29,7 @@ export const sweepUploadsTask = schedules.task({
         deleted++
       } catch (error) {
         // Left for the next sweep.
-        logger.warn("Failed to delete an expired upload", { key: object.key, error })
+        log.warn("Failed to delete an expired upload", { key: object.key, error })
       }
     }
 
