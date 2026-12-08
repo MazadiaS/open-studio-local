@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 export function StudioLayout({ children }: { children: React.ReactNode }) {
   return (
     <ScrollArea className="min-h-0 flex-1">
-      <div className="group/studio flex flex-col gap-3 px-4 pt-1 pb-4 has-[[data-mobile-pane]]:h-full lg:h-full lg:flex-row max-lg:not-has-[[data-mobile-pane]]:[&_[data-slot=scroll-area]]:flex-none">
+      <div className="group/studio mx-auto flex w-full max-w-page flex-col gap-3 px-4 pt-1 pb-4 has-[[data-mobile-pane]]:h-full lg:h-full lg:flex-row max-lg:not-has-[[data-mobile-pane]]:[&_[data-slot=scroll-area]]:flex-none">
         {children}
       </div>
     </ScrollArea>

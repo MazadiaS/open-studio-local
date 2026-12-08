@@ -5,7 +5,10 @@ import type { Preset } from "@/lib/presets"
 import { cn } from "@/lib/utils"
 
 type PresetCardProps = {
-  preset: Preset
+  /** A preset, or anything else shown as artwork with a name over it. */
+  preset: Pick<Preset, "name" | "image">
+  /** A line under the name. */
+  description?: string
   selected?: boolean
   /** Renders the card as a link instead of a button. */
   href?: string
@@ -15,6 +18,7 @@ type PresetCardProps = {
 
 export function PresetCard({
   preset,
+  description,
   selected = false,
   href,
   onSelect,
@@ -36,13 +40,18 @@ export function PresetCard({
       />
       {/* Darkens the bottom of the artwork so the name stays readable. */}
       <span className="absolute inset-x-0 bottom-0 h-[55%] bg-linear-to-b from-transparent to-background/85" />
-      <span
-        className={cn(
-          "relative font-heading text-[17px]/5 font-bold uppercase",
-          selected && "text-primary"
+      <span className="relative flex flex-col gap-0.5">
+        <span
+          className={cn(
+            "font-heading text-[17px]/5 font-bold uppercase",
+            selected && "text-primary"
+          )}
+        >
+          {preset.name}
+        </span>
+        {description && (
+          <span className="text-[13px]/4 text-soft">{description}</span>
         )}
-      >
-        {preset.name}
       </span>
     </>
   )

@@ -22,6 +22,7 @@ import {
   type Resolution,
 } from "@/lib/catalog"
 import type { MarketingSettings } from "@/lib/generation"
+import { pickedFormat } from "@/lib/studio-draft"
 import {
   MARKETING_ASPECT_RATIOS,
   MARKETING_FORMATS,
@@ -39,7 +40,10 @@ const slotClass =
  */
 export function MarketingStudio() {
   const router = useRouter()
-  const [format, setFormat] = useState(MARKETING_FORMATS[0].id)
+  // Explore can open the studio with a format already picked.
+  const [format, setFormat] = useState(
+    () => pickedFormat() ?? MARKETING_FORMATS[0].id
+  )
   const [products, setProducts] = useState<Upload[]>([])
   /** How many product photos are uploading right now. */
   const [uploading, setUploading] = useState(0)
