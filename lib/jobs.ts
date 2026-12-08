@@ -82,25 +82,15 @@ export class StartError extends Error {
   }
 }
 
-/** Typing this as the prompt crashes the Generate button, to demo Sentry. */
+/** Typing this as the prompt logs a demo warning to Sentry. */
 const DEMO_PROMPT = "sentry demo"
-
-/**
- * Demo only: reads the plan from a balance that has not loaded, the kind of
- * bug Sentry is for. The replay shows the prompt being typed and Generate pressed.
- */
-function readPlanCredits(settings: GenerationSettings) {
-  const balances: Record<string, { plan: { credits: number } }> = {}
-  return balances[settings.kind].plan.credits
-}
 
 /** Starts a generation. Rejects with a readable message if it cannot start. */
 export async function startJob(settings: GenerationSettings) {
   if ("prompt" in settings && settings.prompt.trim().toLowerCase() === DEMO_PROMPT) {
-    Sentry.logger.warn("Demo crash requested from the Generate button", {
+    Sentry.logger.warn("Demo prompt submitted from the Generate button", {
       kind: settings.kind,
     })
-    readPlanCredits(settings)
   }
 
   const response = await fetch("/api/generations", {
