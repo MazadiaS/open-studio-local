@@ -8,6 +8,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  /* The widest any screen lays out: past it, content centres instead of stretching. */
+  --container-page: 96rem;
   --font-sans: var(--font-inter);
   --font-heading: var(--font-space-grotesk);
   --color-sidebar-ring: var(--sidebar-ring);

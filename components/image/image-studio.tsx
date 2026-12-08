@@ -174,7 +174,7 @@ export function ImageStudio() {
         </Empty>
       ) : (
         <ScrollArea className="min-h-0 flex-1">
-          <ul className="grid grid-cols-2 content-start gap-1.5 px-4 pt-1 pb-72 sm:grid-cols-[repeat(auto-fill,minmax(260px,1fr))] sm:pb-56">
+          <ul className="mx-auto grid w-full max-w-page grid-cols-2 content-start gap-1.5 px-4 pt-1 pb-72 sm:grid-cols-[repeat(auto-fill,minmax(260px,1fr))] sm:pb-56">
             {jobs.map((job) => (
               <JobTiles key={job.id} job={job} />
             ))}
