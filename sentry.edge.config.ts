@@ -3,7 +3,8 @@ import * as Sentry from "@sentry/nextjs"
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
   environment: process.env.NODE_ENV,
-  tracesSampleRate: process.env.NODE_ENV === "development" ? 1.0 : 0.1,
-  // console.warn and console.error calls become Sentry Logs.
-  integrations: [Sentry.consoleLoggingIntegration({ levels: ["warn", "error"] })],
+  // Demo: every trace in every environment. Lower before real traffic.
+  tracesSampleRate: 1.0,
+  // Demo: every console call becomes a Sentry Log.
+  integrations: [Sentry.consoleLoggingIntegration({ levels: ["log", "info", "warn", "error", "debug", "trace", "assert"] })],
 })
