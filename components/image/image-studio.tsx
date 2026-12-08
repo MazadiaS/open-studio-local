@@ -31,7 +31,23 @@ import { removeJob, useJobs } from "@/lib/jobs"
 import type { Upload } from "@/lib/upload"
 import { cn } from "@/lib/utils"
 
-const tileClass = "relative overflow-clip rounded-[12px] bg-card"
+// `min-w-0` keeps a tile's contents from widening it past its share of the row.
+const tileClass = "relative min-w-0 overflow-clip rounded-[12px] bg-card"
+
+/**
+ * Sizes a tile for the justified rows of the gallery. Every tile starts at
+ * the row height and grows in proportion to its ratio, so the tiles of a row
+ * fill its width at one shared height, whatever their shapes.
+ */
+function tileStyle(aspectRatio: string) {
+  const [width, height] = aspectRatio.split(":").map(Number)
+  const ratio = width / height
+  return {
+    aspectRatio: `${width} / ${height}`,
+    flexGrow: ratio,
+    flexBasis: `calc(var(--row) * ${ratio})`,
+  }
+}
 
 function RemoveButton({ job }: { job: Job }) {
   return (
@@ -51,7 +67,7 @@ function RemoveButton({ job }: { job: Job }) {
 function JobTiles({ job }: { job: Job }) {
   const [viewing, setViewing] = useState<number | null>(null)
   const settings = job.settings as ImageSettings
-  const style = { aspectRatio: settings.aspectRatio.replace(":", " / ") }
+  const style = tileStyle(settings.aspectRatio)
   const model = getImageModel(settings.model)?.name ?? settings.model
 
   if (job.status === "error") {
@@ -174,10 +190,12 @@ export function ImageStudio() {
         </Empty>
       ) : (
         <ScrollArea className="min-h-0 flex-1">
-          <ul className="mx-auto grid w-full max-w-page grid-cols-2 content-start gap-1.5 px-4 pt-1 pb-72 sm:grid-cols-[repeat(auto-fill,minmax(260px,1fr))] sm:pb-56">
+          <ul className="mx-auto flex w-full max-w-page flex-wrap items-start gap-1.5 px-4 pt-1 pb-72 [--row:130px] sm:pb-56 sm:[--row:240px]">
             {jobs.map((job) => (
               <JobTiles key={job.id} job={job} />
             ))}
+            {/* Takes up what is left of the last row, so its tiles keep the row height. */}
+            <li aria-hidden="true" className="h-0 grow-[1000]" />
           </ul>
         </ScrollArea>
       )}
