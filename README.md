@@ -9,9 +9,9 @@
 Direct a scene, make a portrait talk or turn a product photo into a video ad.
 
 [![Open the design in Paper](https://img.shields.io/badge/Open_the_design_in_Paper-D2FF32?style=for-the-badge)](https://app.paper.design/file/01M9VETDNEHEXA82T2TWYDW69P/Pa3)
-[![Code With Antonio](https://img.shields.io/badge/Code_With_Antonio-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/@codewithantonio)
+[![Watch the full tutorial on YouTube](https://img.shields.io/badge/Watch_the_full_tutorial-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/GOfzciFuyzE)
 
-[![OpenStudio showing Cinema, Marketing and Lipsync studios](docs/openstudio.jpg)](https://app.paper.design/file/01M9VETDNEHEXA82T2TWYDW69P/Pa3)
+[![OpenStudio showing Cinema, Marketing and Lipsync studios](docs/openstudio.jpg)](https://youtu.be/GOfzciFuyzE)
 
 **Tutorial sponsors**
 
@@ -32,8 +32,8 @@ I built OpenStudio with Claude Code, starting with the screens in [this Paper fi
 
 | In the tutorial | In Paper |
 | --- | --- |
-| **03:09** · Design | **01** · Initial design |
-| **1:12:17** · Adding studios | **02** · The big prompt → **03** · Studios & final updates |
+| [**03:09**](https://youtu.be/GOfzciFuyzE?t=189) · Design | **01** · Initial design |
+| [**1:12:17**](https://youtu.be/GOfzciFuyzE?t=4337) · Adding studios | **02** · The big prompt → **03** · Studios & final updates |
 | Whenever you need the images | **04** · Artwork |
 
 ## ✨ Features
