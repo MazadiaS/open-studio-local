@@ -18,6 +18,7 @@ import { RunStatus } from "@/components/studio/run-status"
 import { EDIT_MODES, EDIT_STEPS, getVideoModel } from "@/lib/catalog"
 import { editDuration, type Job } from "@/lib/generation"
 import { useJobs } from "@/lib/jobs"
+import { getGenre, getStyle } from "@/lib/local/presets"
 import { getPreset } from "@/lib/presets"
 import { cn } from "@/lib/utils"
 
@@ -171,6 +172,9 @@ function describe(job: Job) {
         `${settings.duration}s`,
         settings.aspectRatio,
         ...(preset && preset.direction ? [preset.name] : []),
+        ...[getGenre(settings.genre), getStyle(settings.style)].flatMap((look) =>
+          look && look.id !== "none" ? [look.name] : []
+        ),
       ],
     }
   }

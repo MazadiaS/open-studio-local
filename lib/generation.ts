@@ -22,6 +22,7 @@ import {
   type ImageAspectRatio,
   type Resolution,
 } from "@/lib/catalog"
+import { getGenre, getStyle } from "@/lib/local/presets"
 import { getPreset } from "@/lib/presets"
 import {
   CINEMA_APERTURES,
@@ -56,6 +57,12 @@ export type VideoSettings = {
   prompt: string
   model: string
   preset: string
+  /**
+   * Genre and style presets (`lib/local/presets.ts`); "none" adds nothing.
+   * Optional: generations made before the presets existed have neither.
+   */
+  genre?: string
+  style?: string
   duration: number
   aspectRatio: AspectRatio
   resolution: Resolution
@@ -264,8 +271,10 @@ export function parseGenerationSettings(
       const prompt = text(input.prompt, 4000)
       const model = getVideoModel(String(input.model))
       const preset = getPreset(String(input.preset))
+      const genre = getGenre(input.genre ?? "none")
+      const style = getStyle(input.style ?? "none")
       const { duration, aspectRatio, resolution, audio, enhance } = input
-      if (!prompt || !model || !preset) return null
+      if (!prompt || !model || !preset || !genre || !style) return null
       if (!model.durations.includes(duration as number)) return null
       if (!model.aspectRatios.includes(aspectRatio as AspectRatio)) return null
       if (!model.resolutions.includes(resolution as Resolution)) return null
@@ -282,6 +291,8 @@ export function parseGenerationSettings(
         prompt,
         model: model.id,
         preset: preset.slug,
+        genre: genre.id,
+        style: style.id,
         duration: duration as number,
         aspectRatio: aspectRatio as AspectRatio,
         resolution: resolution as Resolution,

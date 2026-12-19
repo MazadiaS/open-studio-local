@@ -1,3 +1,4 @@
+import { lookDirection } from "@/lib/local/presets"
 import { getPreset } from "@/lib/presets"
 import type {
   CinemaSettings,
@@ -25,10 +26,20 @@ import {
  * fallback upstream used when its director step failed).
  */
 
-/** Create Video: the prompt, then the preset's camera direction. */
-export function videoPrompt(settings: VideoSettings) {
-  const direction = getPreset(settings.preset)?.direction
-  return direction ? `${settings.prompt}\n\n${direction}` : settings.prompt
+/**
+ * Create Video: the prompt, then the camera preset's direction, then the
+ * style and genre presets. The video page shows this text before Generate.
+ */
+export function videoPrompt(
+  settings: Pick<VideoSettings, "prompt" | "preset" | "genre" | "style">
+) {
+  return [
+    settings.prompt.trim(),
+    getPreset(settings.preset)?.direction,
+    lookDirection(settings.genre, settings.style),
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join("\n\n")
 }
 
 /** Cinema Studio: the scene, then each rig pick that is not on Auto. */

@@ -27,6 +27,8 @@ import {
   type Resolution,
 } from "@/lib/catalog"
 import type { VideoSettings } from "@/lib/generation"
+import { DEFAULT_LOOK, GENRES, STYLES } from "@/lib/local/presets"
+import { videoPrompt } from "@/lib/local/prompts"
 import type { Upload } from "@/lib/upload"
 import { useSelectedPreset } from "@/lib/video-draft"
 import { cn } from "@/lib/utils"
@@ -53,6 +55,8 @@ export function ControlRail() {
   const [resolution, setResolution] = useState<Resolution>("480p")
   const [startFrame, setStartFrame] = useState<Upload | null>(null)
   const [endFrame, setEndFrame] = useState<Upload | null>(null)
+  const [genre, setGenre] = useState(DEFAULT_LOOK)
+  const [style, setStyle] = useState(DEFAULT_LOOK)
 
   const model = VIDEO_MODELS.find((candidate) => candidate.id === modelId)!
   const takesEndFrame = model.frames === "start-and-end"
@@ -71,6 +75,8 @@ export function ControlRail() {
     prompt,
     model: model.id,
     preset: preset.slug,
+    genre,
+    style,
     duration,
     aspectRatio,
     resolution,
@@ -167,6 +173,44 @@ export function ControlRail() {
           </Toggle>
         </InputGroupAddon>
       </InputGroup>
+
+      <div className="grid shrink-0 grid-cols-2 gap-2">
+        <OptionSelect
+          stacked
+          label="Genre"
+          value={genre}
+          onValueChange={setGenre}
+          options={GENRES.map((option) => ({
+            value: option.id,
+            label: option.name,
+            description: option.description,
+          }))}
+        />
+        <OptionSelect
+          stacked
+          label="Style"
+          value={style}
+          onValueChange={setStyle}
+          options={STYLES.map((option) => ({
+            value: option.id,
+            label: option.name,
+            description: option.description,
+          }))}
+        />
+      </div>
+
+      {/* What H3 will read: the prompt plus the camera, style and genre presets. */}
+      <details className="shrink-0 rounded-xl border bg-card px-3.5 py-2.5 text-xs/4.5" open>
+        <summary className="cursor-pointer font-semibold text-muted-foreground select-none">
+          Final prompt
+        </summary>
+        <p
+          data-testid="final-prompt"
+          className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap text-soft"
+        >
+          {prompt.trim() ? videoPrompt(settings) : "Write a prompt to see what H3 will read."}
+        </p>
+      </details>
 
       <OptionSelect
         stacked
