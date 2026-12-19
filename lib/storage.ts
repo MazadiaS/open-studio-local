@@ -1,8 +1,7 @@
-import { createReadStream } from "node:fs"
 import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { Readable } from "node:stream"
 
+import { fileStream } from "@/lib/local/file-stream"
 import { dataDir } from "@/lib/local/paths"
 
 /**
@@ -136,6 +135,6 @@ export async function serveObject(
   }
   headers.set("Content-Length", String(end - start + 1))
 
-  const body = Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream
+  const body = fileStream(file, start, end)
   return new Response(body, { status: range && (range[1] || range[2]) ? 206 : 200, headers })
 }
