@@ -5,7 +5,7 @@
  * paid for. What a generation "costs" is the time it holds the GPU. The
  * `credits` a job carries are its estimated GPU minutes, measured on this
  * RTX 3060 (MiniMax H3, 8 steps: 864x480 5 s about 4-5 min, 1344x768 5 s
- * about 15 min).
+ * about 15 min, 1920x1080 two-pass 5 s about 27 min).
  */
 
 /** Estimated GPU seconds, in whole minutes. Nothing is free. */
@@ -104,9 +104,6 @@ export type VideoModel = {
   gpuSecondsPerSecond: (resolution: Resolution, audio: boolean) => number
 }
 
-/** Sizes whose GPU time is a budget, not a measurement on this PC. */
-export const UNTIMED_RESOLUTIONS: readonly Resolution[] = ["1080p"]
-
 export const VIDEO_MODELS: readonly VideoModel[] = [
   {
     id: "local/minimax-h3",
@@ -118,10 +115,10 @@ export const VIDEO_MODELS: readonly VideoModel[] = [
     resolutions: ["480p", "768p", "1080p"],
     frames: "start-and-end",
     adaptiveRatio: false,
-    // Measured: 864x480 5 s 245-330 s, 1344x768 5 s 917 s (2026-12-19).
-    // 1080p is NOT measured yet: 1440 s/s is the 2-hours-per-5-s budget, shown
-    // as "up to" (see UNTIMED_RESOLUTIONS) until a real run replaces it.
-    gpuSecondsPerSecond: (resolution) => ({ "480p": 60, "768p": 185, "1080p": 1440 })[resolution],
+    // Measured on this RTX 3060 (2026-12-19): 864x480 5 s 245-330 s,
+    // 1344x768 5 s 917 s, 1080p two-pass split 5 s 1632.7 s (job A 1532.6 s +
+    // decode 90.1 s, hd1080_split.py). Shorter clips are scaled linearly.
+    gpuSecondsPerSecond: (resolution) => ({ "480p": 60, "768p": 185, "1080p": 327 })[resolution],
   },
 ]
 

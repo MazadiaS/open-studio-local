@@ -5,7 +5,7 @@ import { ClockIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { formatCredits, UNTIMED_RESOLUTIONS } from "@/lib/catalog"
+import { formatCredits } from "@/lib/catalog"
 import { creditCost, type GenerationSettings } from "@/lib/generation"
 import { StartError, startJob } from "@/lib/jobs"
 import { useAuth, useClerk } from "@/lib/local-auth"
@@ -16,8 +16,6 @@ type GenerateButtonProps = {
   settings: GenerationSettings | null
   /** Cost to show while `settings` is still incomplete. */
   estimate?: number
-  /** The size picked has not been timed on this PC (1080p): show a budget. */
-  untimed?: boolean
   onStarted?: () => void
   /** Puts the cost on its own line, for the tall button in the image bar. */
   tall?: boolean
@@ -33,7 +31,6 @@ type GenerateButtonProps = {
 export function GenerateButton({
   settings,
   estimate,
-  untimed: untimedSize = false,
   onStarted,
   tall = false,
   inline = false,
@@ -45,10 +42,6 @@ export function GenerateButton({
   const [error, setError] = useState<StartError | null>(null)
 
   const cost = settings ? creditCost(settings) : estimate
-  // 1080p has not been timed on this PC: its figure is the 2-hour budget.
-  const untimed = settings
-    ? "resolution" in settings && UNTIMED_RESOLUTIONS.includes(settings.resolution)
-    : untimedSize
 
   async function generate() {
     if (!settings) return
@@ -99,7 +92,7 @@ export function GenerateButton({
         {cost !== undefined && (
           <span className={cn("flex items-center gap-1", tall && "text-[13px]")}>
             <ClockIcon data-icon="inline-start" />
-            {untimed ? `up to ${cost} min` : formatCredits(cost)}
+            {formatCredits(cost)}
           </span>
         )}
       </Button>
@@ -112,9 +105,7 @@ export function GenerateButton({
         !tall &&
         !inline && (
           <p className="text-center text-xs/4.5 text-muted-foreground">
-            {untimed
-              ? "Not timed on this PC yet: budget up to 2 h"
-              : "Estimated GPU time on this PC"}
+            Estimated GPU time on this PC
           </p>
         )
       )}

@@ -35,7 +35,6 @@ import { Spinner } from "@/components/ui/spinner"
 import { Toggle } from "@/components/ui/toggle"
 import {
   CINEMA_MODEL,
-  UNTIMED_RESOLUTIONS,
   type AspectRatio,
   type Resolution,
 } from "@/lib/catalog"
@@ -462,7 +461,6 @@ export function CinemaStudio() {
             // or the shot would be generated, and charged, without it.
             settings={prompt.trim() && !uploadingFrame ? settings : null}
             estimate={creditCost(settings)}
-            untimed={UNTIMED_RESOLUTIONS.includes(resolution)}
             onStarted={() => setPrompt("")}
           />
         </Composer>

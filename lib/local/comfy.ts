@@ -39,10 +39,10 @@ export type H3Request = {
   /** Optional post steps, only when their models are installed. */
   interpolate?: { model: string; multiplier: number }
   /**
-   * Two-pass: `width`x`height` is the first (half-size) pass; the latent
-   * upscaler takes it to `full` and a short refine runs there. ComfyUI saves
-   * the full size; the worker crops to the delivery size with ffmpeg (an
-   * in-graph crop holds a second full-size float copy of every frame in RAM).
+   * 1080p two-pass: `width`x`height` is the first (half-size) pass; the latent
+   * upscaler takes it to `full` and a short refine runs there. Built as two
+   * ComfyUI jobs (buildTwoPassJobA/B); the worker crops to the delivery size
+   * with ffmpeg afterwards.
    */
   upscale?: {
     model: string
@@ -58,23 +58,30 @@ type Graph = Record<
 >
 
 /**
- * The 1080p two-pass graph follows ~/open-studio-local/hd1080/hd1080.py (the
- * coordinator's working builder): refine 3 steps from sigma 0.9035 with euler,
- * as in the upscaler author's example workflow (LBH-123-AI/Minimax_h3_latent_Upscaler).
+ * The 1080p refine, as in ~/open-studio-local/hd1080/hd1080_split.py: 3 steps
+ * from sigma 0.9035 with euler, from the upscaler author's example workflow
+ * (LBH-123-AI/Minimax_h3_latent_Upscaler).
  */
 export const REFINE_SIGMAS = "0.9035, 0.6316, 0.3158, 0.0"
 export const REFINE_SAMPLER = "euler"
 
-/** The API-format graph for one H3 clip. */
-export function buildH3Graph(request: H3Request): Graph {
+type Size = { width: number; height: number }
+type Node = (class_type: string, inputs: Record<string, unknown>, title?: string) => string
+
+/** An empty API-format graph and its node adder (a title becomes a progress step). */
+function graphBuilder() {
   const graph: Graph = {}
   let next = 1
-  const node = (class_type: string, inputs: Record<string, unknown>, title?: string) => {
+  const node: Node = (class_type, inputs, title) => {
     const id = String(next++)
     graph[id] = { class_type, inputs, ...(title && { _meta: { title } }) }
     return id
   }
+  return { graph, node }
+}
 
+/** Loaders, prompt (and pinned frames) and H3's first pass at the request's size. */
+function firstPass(request: H3Request, node: Node) {
   const unet = node("UNETLoader", { unet_name: H3_FILES.unet, weight_dtype: "default" })
   const model = node("LoraLoaderModelOnly", {
     model: [unet, 0],
@@ -90,7 +97,7 @@ export function buildH3Graph(request: H3Request): Graph {
   const audioVae = node("VAELoader", { vae_name: H3_FILES.audioVae })
 
   // Pinned frames are cropped to the clip's shape first.
-  const frame = (image: string, size: { width: number; height: number }) =>
+  const frame = (image: string, size: Size) =>
     node("ImageScale", {
       image: [node("LoadImage", { image }), 0],
       upscale_method: "lanczos",
@@ -100,7 +107,7 @@ export function buildH3Graph(request: H3Request): Graph {
     })
 
   // The prompt (and pinned frames) for H3 at one size.
-  const conditionAt = (size: { width: number; height: number }) =>
+  const conditionAt = (size: Size) =>
     node("MiniMaxH3ImageToVideo", {
       clip: [clip, 0],
       vae: [vae, 0],
@@ -113,73 +120,34 @@ export function buildH3Graph(request: H3Request): Graph {
     })
 
   const conditioning = conditionAt({ width: request.width, height: request.height })
-
-  const guider = node("BasicGuider", { model: [model, 0], conditioning: [conditioning, 0] })
-  const sampler = node("KSamplerSelect", { sampler_name: "res_multistep" })
-  const sigmas = node("BasicScheduler", {
-    model: [model, 0],
-    scheduler: "simple",
-    steps: request.steps ?? 8,
-    denoise: 1.0,
-  })
-  const noise = node("RandomNoise", { noise_seed: request.seed })
   const sampled = node(
     "SamplerCustomAdvanced",
     {
-      noise: [noise, 0],
-      guider: [guider, 0],
-      sampler: [sampler, 0],
-      sigmas: [sigmas, 0],
+      noise: [node("RandomNoise", { noise_seed: request.seed }), 0],
+      guider: [node("BasicGuider", { model: [model, 0], conditioning: [conditioning, 0] }), 0],
+      sampler: [node("KSamplerSelect", { sampler_name: "res_multistep" }), 0],
+      sigmas: [
+        node("BasicScheduler", {
+          model: [model, 0],
+          scheduler: "simple",
+          steps: request.steps ?? 8,
+          denoise: 1.0,
+        }),
+        0,
+      ],
       latent_image: [conditioning, 1],
     },
     "Generating"
   )
+  return { model, vae, audioVae, conditionAt, sampled }
+}
 
-  let images: string
-  // Where the sound comes from: the refined latent in two-pass, else the clip's.
-  let audioLatent: [string, number] = [sampled, 0]
-  if (request.upscale) {
-    const { full } = request.upscale
-    // H3's latent upscaler resizes the video part; the audio passes through.
-    const upscaled = node(
-      "MiniMaxH3LatentUpscaleWithModel",
-      {
-        model: [node("LatentUpscaleModelLoader", { model_name: request.upscale.model }), 0],
-        samples: [sampled, 0],
-        width: full.width,
-        height: full.height,
-      },
-      "Upscaling"
-    )
-    // Short refine at full size, conditioned at that size (pinned frames too).
-    const refined = node(
-      "SamplerCustomAdvanced",
-      {
-        noise: [node("RandomNoise", { noise_seed: request.seed + 1 }), 0],
-        guider: [node("BasicGuider", { model: [model, 0], conditioning: [conditionAt(full), 0] }), 0],
-        sampler: [node("KSamplerSelect", { sampler_name: REFINE_SAMPLER }), 0],
-        sigmas: [node("ManualSigmas", { sigmas: REFINE_SIGMAS }), 0],
-        latent_image: [upscaled, 0],
-      },
-      "Refining at full size"
-    )
-    // The refined latent holds video and sound; the tiled decode takes the
-    // video part only. 32-frame temporal tiles keep 1920x1088 inside 12 GB of
-    // VRAM and the shared 32 GB of RAM (a single-pass 1920x1088 decode was
-    // OOM-killed on this PC on 2026-12-19).
-    const parts = node("LTXVSeparateAVLatent", { av_latent: [refined, 0] })
-    audioLatent = [parts, 1]
-    images = node("VAEDecodeTiled", {
-      samples: [parts, 0],
-      vae: [vae, 0],
-      tile_size: 512,
-      overlap: 64,
-      temporal_size: 32,
-      temporal_overlap: 8,
-    })
-  } else {
-    images = node("VAEDecode", { samples: [sampled, 0], vae: [vae, 0] })
-  }
+/** The API-format graph for one H3 clip at 480p or 768p (one job, decoded in it). */
+export function buildH3Graph(request: H3Request): Graph {
+  const { graph, node } = graphBuilder()
+  const { vae, audioVae, sampled } = firstPass(request, node)
+
+  let images = node("VAEDecode", { samples: [sampled, 0], vae: [vae, 0] })
   let fps = 24
   if (request.interpolate) {
     images = node("FrameInterpolate", {
@@ -197,7 +165,7 @@ export function buildH3Graph(request: H3Request): Graph {
     images: [images, 0],
     fps,
     ...(request.audio && {
-      audio: [node("VAEDecodeAudio", { samples: audioLatent, vae: [audioVae, 0] }), 0],
+      audio: [node("VAEDecodeAudio", { samples: [sampled, 0], vae: [audioVae, 0] }), 0],
     }),
   })
   node("SaveVideo", {
@@ -205,6 +173,90 @@ export function buildH3Graph(request: H3Request): Graph {
     filename_prefix: `${SUBFOLDER}/${request.name}`,
     format: "auto",
     // Dynamic combo input: the codec is keyed under its format (as in h3run.py).
+    "format.codec": "auto",
+  })
+  return graph
+}
+
+/**
+ * 1080p, job A of two (port of ~/open-studio-local/hd1080/hd1080_split.py):
+ * half-size pass → H3 latent upscaler → 3-step refine at full size. Nothing is
+ * decoded to pixels here: the video latent is saved as a .latent file and the
+ * sound as FLAC, so the decode (job B) can run with only the VAE in memory —
+ * one job holding the text encoder, the model and a 1080p decode was
+ * OOM-killed on this PC (2026-12-19, even with 32-frame tiles).
+ */
+export function buildTwoPassJobA(request: H3Request & { upscale: NonNullable<H3Request["upscale"]> }) {
+  const { graph, node } = graphBuilder()
+  const { model, audioVae, conditionAt, sampled } = firstPass(request, node)
+  const { full } = request.upscale
+
+  // H3's latent upscaler resizes the video part; the audio passes through.
+  const upscaled = node(
+    "MiniMaxH3LatentUpscaleWithModel",
+    {
+      model: [node("LatentUpscaleModelLoader", { model_name: request.upscale.model }), 0],
+      samples: [sampled, 0],
+      width: full.width,
+      height: full.height,
+    },
+    "Upscaling"
+  )
+  // Short refine at full size, conditioned at that size (pinned frames too).
+  const refined = node(
+    "SamplerCustomAdvanced",
+    {
+      noise: [node("RandomNoise", { noise_seed: request.seed + 1 }), 0],
+      guider: [node("BasicGuider", { model: [model, 0], conditioning: [conditionAt(full), 0] }), 0],
+      sampler: [node("KSamplerSelect", { sampler_name: REFINE_SAMPLER }), 0],
+      sigmas: [node("ManualSigmas", { sigmas: REFINE_SIGMAS }), 0],
+      latent_image: [upscaled, 0],
+    },
+    "Refining at full size"
+  )
+  const parts = node("LTXVSeparateAVLatent", { av_latent: [refined, 0] })
+  node(
+    "SaveLatent",
+    { samples: [parts, 0], filename_prefix: `${SUBFOLDER}/${request.name}_v` },
+    "Saving the latent"
+  )
+  if (request.audio) {
+    node(
+      "SaveAudio",
+      {
+        audio: [node("VAEDecodeAudio", { samples: [parts, 1], vae: [audioVae, 0] }), 0],
+        filename_prefix: `${SUBFOLDER}/${request.name}_a`,
+      },
+      "Saving the sound"
+    )
+  }
+  return graph
+}
+
+/**
+ * 1080p, job B of two: the saved video latent (copied into ComfyUI's input
+ * folder, where LoadLatent looks) decoded in 32-frame tiles with only the
+ * video VAE loaded, into a silent clip at full size (1920x1088).
+ */
+export function buildTwoPassJobB(latent: string, name: string) {
+  const { graph, node } = graphBuilder()
+  const vae = node("VAELoader", { vae_name: H3_FILES.videoVae })
+  const images = node(
+    "VAEDecodeTiled",
+    {
+      samples: [node("LoadLatent", { latent }), 0],
+      vae: [vae, 0],
+      tile_size: 512,
+      overlap: 64,
+      temporal_size: 32,
+      temporal_overlap: 8,
+    },
+    "Decoding at 1080p"
+  )
+  node("SaveVideo", {
+    video: [node("CreateVideo", { images: [images, 0], fps: 24 }), 0],
+    filename_prefix: `${SUBFOLDER}/${name}_silent`,
+    format: "auto",
     "format.codec": "auto",
   })
   return graph
@@ -254,7 +306,14 @@ export async function getQueue() {
   return call<Queue>("/queue")
 }
 
-type OutputFile = { filename: string; subfolder: string; type: string }
+export type OutputFile = {
+  filename: string
+  subfolder: string
+  type: string
+  /** The history field it came in: videos/images/gifs, latents (SaveLatent), audio (SaveAudio). */
+  field?: string
+}
+const OUTPUT_FIELDS = ["videos", "images", "gifs", "latents", "audio"]
 type HistoryEntry = {
   status: { status_str?: string; completed?: boolean; messages?: [string, Record<string, unknown>][] }
   outputs: Record<string, Record<string, OutputFile[] | unknown>>
@@ -292,7 +351,9 @@ async function lookup(promptId: string): Promise<PromptState> {
       return { state: "failed", error: `${detail.node_type ?? "ComfyUI"}: ${message}`.slice(0, 500) }
     }
     const files = Object.values(entry.outputs).flatMap((output) =>
-      ["videos", "images", "gifs"].flatMap((field) => (output[field] as OutputFile[] | undefined) ?? [])
+      OUTPUT_FIELDS.flatMap((field) =>
+        ((output[field] as OutputFile[] | undefined) ?? []).map((file) => ({ ...file, field }))
+      )
     )
     return { state: "done", files }
   }
@@ -307,7 +368,11 @@ async function lookup(promptId: string): Promise<PromptState> {
 
 /** Reads one output file through /view. */
 export async function readOutput(file: OutputFile) {
-  const query = new URLSearchParams(file as unknown as Record<string, string>)
+  const query = new URLSearchParams({
+    filename: file.filename,
+    subfolder: file.subfolder,
+    type: file.type,
+  })
   const response = await fetch(`${COMFY_URL}/view?${query}`, {
     signal: AbortSignal.timeout(120_000),
   })

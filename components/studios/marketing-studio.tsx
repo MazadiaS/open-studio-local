@@ -21,7 +21,6 @@ import {
   toCredits,
   type AspectRatio,
   type Resolution,
-  UNTIMED_RESOLUTIONS,
 } from "@/lib/catalog"
 import type { MarketingSettings } from "@/lib/generation"
 import { pickedFormat } from "@/lib/studio-draft"
@@ -174,7 +173,6 @@ export function MarketingStudio() {
         <GenerateButton
           tall
           settings={settings}
-          untimed={UNTIMED_RESOLUTIONS.includes(resolution)}
           estimate={toCredits(
             duration * MARKETING_MODEL.gpuSecondsPerSecond(resolution, true) + 0.01,
           )}

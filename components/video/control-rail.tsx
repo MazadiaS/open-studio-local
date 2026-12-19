@@ -25,7 +25,6 @@ import {
   toCredits,
   type AspectRatio,
   type Resolution,
-  UNTIMED_RESOLUTIONS,
 } from "@/lib/catalog"
 import type { VideoSettings } from "@/lib/generation"
 import type { Upload } from "@/lib/upload"
@@ -211,7 +210,6 @@ export function ControlRail() {
       <GenerateButton
         settings={prompt.trim() ? settings : null}
         estimate={toCredits(duration * model.gpuSecondsPerSecond(resolution, audio))}
-        untimed={UNTIMED_RESOLUTIONS.includes(resolution)}
         onStarted={() => router.push("/video/history")}
       />
     </Rail>

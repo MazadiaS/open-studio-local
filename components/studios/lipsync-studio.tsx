@@ -17,7 +17,6 @@ import {
   toCredits,
   type AspectRatio,
   type Resolution,
-  UNTIMED_RESOLUTIONS,
 } from "@/lib/catalog"
 import type { LipsyncSettings } from "@/lib/generation"
 import {
@@ -190,7 +189,6 @@ export function LipsyncStudio() {
           tall
           settings={settings}
           estimate={toCredits(duration * model.gpuSecondsPerSecond(resolution, true))}
-          untimed={UNTIMED_RESOLUTIONS.includes(resolution)}
           onStarted={() => {
             setScript("")
             router.push("/studios/lipsync/generations")

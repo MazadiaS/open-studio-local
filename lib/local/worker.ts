@@ -13,19 +13,24 @@ import type { GenerationRow } from "@/lib/db/schema"
 import { completeGeneration, failGeneration } from "@/lib/generations"
 import {
   buildH3Graph,
+  buildTwoPassJobA,
+  buildTwoPassJobB,
   dequeue,
   freeIfIdle,
+  getQueue,
   promptState,
   readOutput,
   submit,
   uploadImage,
   watchProgress,
   type H3Request,
+  type OutputFile,
 } from "@/lib/local/comfy"
+import { copyToInput, inputPath, outputPath, removeComfyFiles } from "@/lib/local/comfy-files"
+import { exportTwoPass, LOUDNORM, normalizeLoudness } from "@/lib/local/export"
 import { log } from "@/lib/local/log"
 import { cinemaPrompt, lipsyncPrompt, marketingPrompt, videoPrompt } from "@/lib/local/prompts"
 import { interpolationStep, LATENT_UPSCALER, latentUpscaler } from "@/lib/local/quality"
-import { cropVideo } from "@/lib/local/crop"
 import { clearStep, setStep } from "@/lib/local/steps"
 import { listObjects, readObject, deleteObject, UPLOADS_ROOT, UPLOAD_TTL_MS } from "@/lib/storage"
 
@@ -34,8 +39,10 @@ import { listObjects, readObject, deleteObject, UPLOADS_ROOT, UPLOAD_TTL_MS } fr
  * process takes the oldest pending generation, runs it on ComfyUI and stores
  * the result. The ComfyUI prompt id is saved in `run_id`, so after a restart
  * the job is picked up where it was (still queued, running or finished in
- * ComfyUI), or submitted again if ComfyUI lost it. Closing the tab changes
- * nothing: the browser only reads rows.
+ * ComfyUI); if ComfyUI lost it (restart, out of memory) it fails with that
+ * reason. 1080p is two ComfyUI jobs (generate, then decode); `run_id` holds
+ * both ids, "comfy:<A>|<B>". Closing the tab changes nothing: the browser only
+ * reads rows.
  */
 
 /** Kinds that have a local model. The route refuses the rest. */
@@ -46,8 +53,10 @@ const IDLE_POLL_MS = 3000
 const STATUS_POLL_MS = 3000
 /** Wall-clock limit on one clip, waiting for other people's jobs included. */
 const JOB_TIMEOUT_MS = 90 * 60 * 1000
-/** 1080p two-pass may take up to ~2 hours on the 3060 by itself. */
+/** 1080p two-pass: ~27 min per 5 s by itself (measured), plus waiting for others. */
 const TWO_PASS_TIMEOUT_MS = 4 * 60 * 60 * 1000
+/** Pause after /free before the 1080p decode job, as hd1080_split.py does. */
+const FREE_SETTLE_MS = 10_000
 const SWEEP_EVERY_MS = 60 * 60 * 1000
 /** Unload ComfyUI's models after our last job so other projects get the RAM back. */
 const FREE_AFTER_JOB = process.env.OPENSTUDIO_FREE_AFTER_JOB !== "0"
@@ -65,12 +74,18 @@ const NODE_STEPS: Record<string, string> = {
   VAEDecode: "Decoding the video",
   VAEDecodeTiled: "Decoding the video",
   LatentUpscaleModelLoader: "Loading the upscaler",
-  LTXVSeparateAVLatent: "Decoding the video",
+  LTXVSeparateAVLatent: "Saving the latent",
+  SaveLatent: "Saving the latent",
+  SaveAudio: "Saving the sound",
+  LoadLatent: "Decoding at 1080p",
   VAEDecodeAudio: "Decoding the sound",
   FrameInterpolate: "Smoothing motion",
   CreateVideo: "Saving",
   SaveVideo: "Saving",
 }
+
+type Graph = ReturnType<typeof buildH3Graph>
+type Size = { width: number; height: number }
 
 class RemovedError extends Error {}
 
@@ -90,7 +105,7 @@ class Worker {
   private running?: {
     promptId: string
     generationId: string
-    graph: ReturnType<typeof buildH3Graph>
+    graph: Graph
     /** The titled stage that is sampling ("Generating", "Refining at full size"). */
     phase?: string
   }
@@ -162,49 +177,12 @@ class Worker {
       if (row.removedAt && !row.runId) throw new RemovedError()
       setStep(row.id, "Preparing")
       const request = await buildRequest(row)
-      const graph = buildH3Graph(request)
-
-      // An app restart finds the prompt it had already queued. If ComfyUI no
-      // longer knows it, ComfyUI restarted (its history lives in memory), maybe
-      // because a job ran out of memory: fail it rather than send it again.
-      let promptId = row.runId?.startsWith("comfy:") ? row.runId.slice(6) : undefined
-      if (promptId && (await promptState(promptId)).state === "missing") throw new LostError()
-      if (!promptId) {
-        promptId = await submit(graph, CLIENT_ID)
-        await getDb()
-          .update(schema.generations)
-          .set({ runId: `comfy:${promptId}` })
-          .where(eq(schema.generations.id, row.id))
-        log.info("Submitted to ComfyUI", {
-          generation: row.id,
-          promptId,
-          kind: row.kind,
-          size: `${request.width}x${request.height}`,
-          ...(request.upscale && {
-            twoPass: `${request.upscale.full.width}x${request.upscale.full.height} → ${request.output?.width}x${request.output?.height}`,
-          }),
-          seconds: request.seconds,
-        })
-      }
-      this.running = { promptId, generationId: row.id, graph }
-
-      const files = await this.waitFor(
-        row.id,
-        promptId,
-        request.upscale ? TWO_PASS_TIMEOUT_MS : JOB_TIMEOUT_MS
-      )
-      setStep(row.id, "Saving")
-      const video = files.find((file) => file.filename.endsWith(".mp4")) ?? files[0]
-      if (!video) throw new Error("ComfyUI finished without a video file.")
-      let body: Uint8Array = await readOutput(video)
-      if (request.upscale && request.output) {
-        setStep(row.id, "Cropping to 1080p")
-        body = await cropVideo(body, request.upscale.full, request.output)
-      }
+      const body = request.upscale
+        ? await this.runTwoPass(row, { ...request, upscale: request.upscale }, started)
+        : await this.runOne(row, request, started)
       await completeGeneration(row, [{ body, contentType: "video/mp4" }])
       log.info("Generation completed", {
         generation: row.id,
-        promptId,
         seconds: Math.round((Date.now() - started) / 1000),
         bytes: body.length,
       })
@@ -224,9 +202,144 @@ class Worker {
     }
   }
 
+  /** 480p / 768p: one ComfyUI job that decodes the clip itself. */
+  private async runOne(row: GenerationRow, request: ClipRequest, started: number) {
+    const graph = buildH3Graph(request)
+    const [known] = runIds(row.runId)
+    const promptId = await this.submitOnce(row, known, graph, "comfy:", {
+      kind: row.kind,
+      size: `${request.width}x${request.height}`,
+      seconds: request.seconds,
+    })
+    this.running = { promptId, generationId: row.id, graph }
+    const files = await this.waitFor(row.id, promptId, started + JOB_TIMEOUT_MS)
+    setStep(row.id, "Saving")
+    const video = files.find((file) => file.filename.endsWith(".mp4")) ?? files[0]
+    if (!video) throw new Error("ComfyUI finished without a video file.")
+    const body = await readOutput(video)
+    if (!request.audio || !LOUDNORM) return body
+    setStep(row.id, "Levelling the sound")
+    return normalizeLoudness(body)
+  }
+
+  /**
+   * 1080p, ported from ~/open-studio-local/hd1080/hd1080_split.py: job A
+   * generates and refines and saves the video latent (+ the sound as FLAC);
+   * the latent is copied into ComfyUI's input folder; once the queue is empty
+   * ComfyUI unloads everything (/free); job B decodes the latent with only the
+   * VAE in memory; ffmpeg crops to 1920x1080 and adds the sound. Measured on
+   * this PC: 1532.6 s + 90.1 s for 5 s (2026-12-19).
+   */
+  private async runTwoPass(
+    row: GenerationRow,
+    request: ClipRequest & { upscale: NonNullable<ClipRequest["upscale"]> },
+    started: number
+  ) {
+    const deadline = started + TWO_PASS_TIMEOUT_MS
+    const { full } = request.upscale
+    const output = request.output ?? full
+    const latentName = `${row.id}_v.latent`
+    let [promptA, promptB] = runIds(row.runId)
+
+    const graphA = buildTwoPassJobA(request)
+    promptA = await this.submitOnce(row, promptA, graphA, "comfy:", {
+      kind: row.kind,
+      size: `${request.width}x${request.height}`,
+      twoPass: `${full.width}x${full.height} → ${output.width}x${output.height}`,
+      job: "A",
+      seconds: request.seconds,
+    })
+    this.running = { promptId: promptA, generationId: row.id, graph: graphA }
+    const filesA = await this.waitFor(row.id, promptA, deadline)
+    const latent = filesA.find((file) => file.field === "latents")
+    const audio = filesA.find((file) => file.field === "audio")
+    if (!latent) throw new Error("ComfyUI finished job A without a latent file.")
+
+    try {
+      const graphB = buildTwoPassJobB(latentName, row.id)
+      if (!promptB) {
+        setStep(row.id, "Freeing memory")
+        await copyToInput(latent, latentName)
+        await this.freeWhenIdle(row.id, deadline)
+      }
+      promptB = await this.submitOnce(row, promptB, graphB, `comfy:${promptA}|`, {
+        job: "B",
+        latent: latentName,
+      })
+      this.running = { promptId: promptB, generationId: row.id, graph: graphB }
+      const filesB = await this.waitFor(row.id, promptB, deadline)
+      const silent = filesB.find((file) => file.filename.endsWith(".mp4")) ?? filesB[0]
+      if (!silent) throw new Error("ComfyUI finished the 1080p decode without a video file.")
+
+      setStep(row.id, "Exporting 1080p")
+      return await exportTwoPass({
+        silent: await readOutput(silent),
+        audio: audio && request.audio ? await readOutput(audio) : undefined,
+        full,
+        output,
+      })
+    } finally {
+      // Both .latent copies (the output and the one LoadLatent read).
+      await removeComfyFiles([inputPath(latentName), outputPath(latent)]).catch((error) =>
+        log.warn("Removing the 1080p latent files failed", { generation: row.id, error })
+      )
+    }
+  }
+
+  /**
+   * The prompt id for a graph: the one already recorded (after an app
+   * restart), or a new submission recorded as `<prefix><id>` in run_id.
+   */
+  private async submitOnce(
+    row: GenerationRow,
+    known: string | undefined,
+    graph: Graph,
+    prefix: string,
+    details: Record<string, unknown>
+  ) {
+    // If ComfyUI no longer knows a recorded prompt it restarted (its history
+    // lives in memory), maybe out of memory: fail rather than send it again.
+    if (known) {
+      if ((await promptState(known)).state === "missing") throw new LostError()
+      return known
+    }
+    const promptId = await submit(graph, CLIENT_ID)
+    await getDb()
+      .update(schema.generations)
+      .set({ runId: `${prefix}${promptId}` })
+      .where(eq(schema.generations.id, row.id))
+    log.info("Submitted to ComfyUI", { generation: row.id, promptId, ...details })
+    return promptId
+  }
+
+  /** Waits for an empty ComfyUI queue, then unloads its models (/free). */
+  private async freeWhenIdle(generationId: string, deadline: number) {
+    while (Date.now() < deadline) {
+      const queue = await getQueue().catch(() => undefined)
+      const ahead = queue ? queue.queue_running.length + queue.queue_pending.length : -1
+      if (ahead === 0 && (await freeIfIdle().catch(() => false))) {
+        log.info("Unloaded ComfyUI models before the 1080p decode", { generation: generationId })
+        setStep(generationId, "Freeing memory")
+        await new Promise((resolve) => setTimeout(resolve, FREE_SETTLE_MS))
+        return
+      }
+      setStep(
+        generationId,
+        ahead > 0
+          ? `Freeing memory (waiting for ${ahead} ${ahead === 1 ? "job" : "jobs"})`
+          : "Freeing memory"
+      )
+      await new Promise((resolve) => setTimeout(resolve, STATUS_POLL_MS))
+    }
+    throw new Error("The generation timed out.")
+  }
+
   /** Follows our prompt until ComfyUI has the result. */
-  private async waitFor(generationId: string, promptId: string, timeoutMs: number) {
-    const deadline = Date.now() + timeoutMs
+  private async waitFor(
+    generationId: string,
+    promptId: string,
+    deadline: number
+  ): Promise<OutputFile[]> {
     while (Date.now() < deadline) {
       const state = await promptState(promptId).catch((error) => {
         log.warn("ComfyUI status check failed", { error })
@@ -255,6 +368,13 @@ class Worker {
   }
 }
 
+/** The ComfyUI prompt ids recorded in run_id: "comfy:<A>" or "comfy:<A>|<B>". */
+function runIds(runId: string | null): [string | undefined, string | undefined] {
+  if (!runId?.startsWith("comfy:")) return [undefined, undefined]
+  const [a, b] = runId.slice(6).split("|")
+  return [a || undefined, b || undefined]
+}
+
 async function hasPending() {
   const rows = await getDb()
     .select({ id: schema.generations.id })
@@ -278,8 +398,6 @@ async function frameFor(key: string) {
   const type = extension === "jpg" ? "image/jpeg" : `image/${extension}`
   return uploadImage(await readObject(key), key.split("/").pop()!, type)
 }
-
-type Size = { width: number; height: number }
 
 /** An H3 request plus what the worker does after ComfyUI: the 1080p crop. */
 type ClipRequest = H3Request & { output?: Size }
