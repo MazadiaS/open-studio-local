@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs"
 import path from "node:path"
 
 import { PGlite } from "@electric-sql/pglite"
@@ -13,6 +14,8 @@ import { dataDir } from "@/lib/local/paths"
  * may open the folder, so the generation worker runs inside the app process.
  */
 function connect() {
+  // PGlite creates its own folder but not missing parents.
+  mkdirSync(dataDir(), { recursive: true })
   const client = new PGlite(path.join(dataDir(), "db"))
   return drizzle(client, { schema, casing: "snake_case" })
 }

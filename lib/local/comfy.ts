@@ -40,13 +40,13 @@ export type H3Request = {
   interpolate?: { model: string; multiplier: number }
   /**
    * Two-pass: `width`x`height` is the first (half-size) pass; the latent
-   * upscaler takes it to `full`, a short refine runs there, and the frames are
-   * center-cropped to `output`.
+   * upscaler takes it to `full` and a short refine runs there. ComfyUI saves
+   * the full size; the worker crops to the delivery size with ffmpeg (an
+   * in-graph crop holds a second full-size float copy of every frame in RAM).
    */
   upscale?: {
     model: string
     full: { width: number; height: number }
-    output: { width: number; height: number }
   }
   /** File name prefix inside ComfyUI's output folder. */
   name: string
@@ -139,7 +139,7 @@ export function buildH3Graph(request: H3Request): Graph {
   // Where the sound comes from: the refined latent in two-pass, else the clip's.
   let audioLatent: [string, number] = [sampled, 0]
   if (request.upscale) {
-    const { full, output } = request.upscale
+    const { full } = request.upscale
     // H3's latent upscaler resizes the video part; the audio passes through.
     const upscaled = node(
       "MiniMaxH3LatentUpscaleWithModel",
@@ -163,8 +163,10 @@ export function buildH3Graph(request: H3Request): Graph {
       },
       "Refining at full size"
     )
-    // The refined latent holds video and sound; the tiled decode (which keeps
-    // 1920x1088 inside 12 GB of VRAM) takes the video part only.
+    // The refined latent holds video and sound; the tiled decode takes the
+    // video part only. 32-frame temporal tiles keep 1920x1088 inside 12 GB of
+    // VRAM and the shared 32 GB of RAM (a single-pass 1920x1088 decode was
+    // OOM-killed on this PC on 2026-12-19).
     const parts = node("LTXVSeparateAVLatent", { av_latent: [refined, 0] })
     audioLatent = [parts, 1]
     images = node("VAEDecodeTiled", {
@@ -172,18 +174,9 @@ export function buildH3Graph(request: H3Request): Graph {
       vae: [vae, 0],
       tile_size: 512,
       overlap: 64,
-      temporal_size: 64,
+      temporal_size: 32,
       temporal_overlap: 8,
     })
-    if (output.width !== full.width || output.height !== full.height) {
-      images = node("ImageScale", {
-        image: [images, 0],
-        upscale_method: "lanczos",
-        width: output.width,
-        height: output.height,
-        crop: "center",
-      })
-    }
   } else {
     images = node("VAEDecode", { samples: [sampled, 0], vae: [vae, 0] })
   }
@@ -276,6 +269,15 @@ export type PromptState =
 
 /** Where a prompt is: finished (with its files), running, queued, or gone. */
 export async function promptState(promptId: string): Promise<PromptState> {
+  const state = await lookup(promptId)
+  if (state.state !== "missing") return state
+  // A prompt that just finished leaves the queue before /history has it;
+  // look once more before calling it lost.
+  await new Promise((resolve) => setTimeout(resolve, 2000))
+  return lookup(promptId)
+}
+
+async function lookup(promptId: string): Promise<PromptState> {
   const history = await call<Record<string, HistoryEntry>>(`/history/${promptId}`)
   const entry = history[promptId]
   if (entry) {

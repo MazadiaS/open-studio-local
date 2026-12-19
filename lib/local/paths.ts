@@ -5,5 +5,6 @@ import path from "node:path"
  * otherwise `../data` next to the app folder (~/open-studio-local/data).
  */
 export function dataDir() {
-  return process.env.OPENSTUDIO_DATA ?? path.resolve(process.cwd(), "..", "data")
+  // Always absolute: storage keys are checked against this root.
+  return path.resolve(process.env.OPENSTUDIO_DATA ?? path.join(process.cwd(), "..", "data"))
 }

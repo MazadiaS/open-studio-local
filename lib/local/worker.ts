@@ -25,6 +25,7 @@ import {
 import { log } from "@/lib/local/log"
 import { cinemaPrompt, lipsyncPrompt, marketingPrompt, videoPrompt } from "@/lib/local/prompts"
 import { interpolationStep, LATENT_UPSCALER, latentUpscaler } from "@/lib/local/quality"
+import { cropVideo } from "@/lib/local/crop"
 import { clearStep, setStep } from "@/lib/local/steps"
 import { listObjects, readObject, deleteObject, UPLOADS_ROOT, UPLOAD_TTL_MS } from "@/lib/storage"
 
@@ -72,6 +73,15 @@ const NODE_STEPS: Record<string, string> = {
 }
 
 class RemovedError extends Error {}
+
+/** ComfyUI forgot our prompt: it restarted while the clip was queued or running. */
+class LostError extends Error {
+  constructor() {
+    super(
+      "Lost: ComfyUI restarted while this clip was queued or running (it may have run out of memory). Try again."
+    )
+  }
+}
 
 class Worker {
   private wakeUp?: () => void
@@ -154,12 +164,11 @@ class Worker {
       const request = await buildRequest(row)
       const graph = buildH3Graph(request)
 
-      // A restart finds the prompt it had already queued.
+      // An app restart finds the prompt it had already queued. If ComfyUI no
+      // longer knows it, ComfyUI restarted (its history lives in memory), maybe
+      // because a job ran out of memory: fail it rather than send it again.
       let promptId = row.runId?.startsWith("comfy:") ? row.runId.slice(6) : undefined
-      if (promptId && (await promptState(promptId)).state === "missing") {
-        log.warn("ComfyUI lost the prompt, submitting again", { generation: row.id, promptId })
-        promptId = undefined
-      }
+      if (promptId && (await promptState(promptId)).state === "missing") throw new LostError()
       if (!promptId) {
         promptId = await submit(graph, CLIENT_ID)
         await getDb()
@@ -172,7 +181,7 @@ class Worker {
           kind: row.kind,
           size: `${request.width}x${request.height}`,
           ...(request.upscale && {
-            twoPass: `${request.upscale.full.width}x${request.upscale.full.height} → ${request.upscale.output.width}x${request.upscale.output.height}`,
+            twoPass: `${request.upscale.full.width}x${request.upscale.full.height} → ${request.output?.width}x${request.output?.height}`,
           }),
           seconds: request.seconds,
         })
@@ -187,7 +196,11 @@ class Worker {
       setStep(row.id, "Saving")
       const video = files.find((file) => file.filename.endsWith(".mp4")) ?? files[0]
       if (!video) throw new Error("ComfyUI finished without a video file.")
-      const body = await readOutput(video)
+      let body: Uint8Array = await readOutput(video)
+      if (request.upscale && request.output) {
+        setStep(row.id, "Cropping to 1080p")
+        body = await cropVideo(body, request.upscale.full, request.output)
+      }
       await completeGeneration(row, [{ body, contentType: "video/mp4" }])
       log.info("Generation completed", {
         generation: row.id,
@@ -201,6 +214,7 @@ class Worker {
         log.info("Dropped a generation removed before it ran", { generation: row.id })
       } else {
         const message = error instanceof Error ? error.message : "The generation failed."
+        if (error instanceof LostError) log.warn("ComfyUI lost the prompt", { generation: row.id })
         log.error("Generation failed", { generation: row.id, error: message })
         await failGeneration(row.id, message)
       }
@@ -221,7 +235,7 @@ class Worker {
 
       if (state?.state === "done") return state.files
       if (state?.state === "failed") throw new Error(state.error)
-      if (state?.state === "missing") throw new Error("ComfyUI lost the job (restarted?). Try again.")
+      if (state?.state === "missing") throw new LostError()
       if (state?.state === "queued") {
         // The member removed it before it started: take ours off the queue.
         if (await isRemoved(generationId)) {
@@ -265,11 +279,16 @@ async function frameFor(key: string) {
   return uploadImage(await readObject(key), key.split("/").pop()!, type)
 }
 
+type Size = { width: number; height: number }
+
+/** An H3 request plus what the worker does after ComfyUI: the 1080p crop. */
+type ClipRequest = H3Request & { output?: Size }
+
 /** The clip size; for 1080p, the half-size pass plus the upscale plan. */
 async function sizeFor(
   resolution: Resolution,
   aspectRatio: AspectRatio
-): Promise<Pick<H3Request, "width" | "height" | "upscale">> {
+): Promise<Pick<ClipRequest, "width" | "height" | "upscale" | "output">> {
   if (!isTwoPass(resolution)) return dimensions(resolution, aspectRatio)
   const model = await latentUpscaler()
   if (!model) {
@@ -278,11 +297,11 @@ async function sizeFor(
     )
   }
   const { first, full, output } = twoPassSizes(resolution, aspectRatio)
-  return { ...first, upscale: { model, full, output } }
+  return { ...first, upscale: { model, full }, output }
 }
 
 /** Turns a generation's settings into one H3 clip request. */
-async function buildRequest(row: GenerationRow): Promise<H3Request> {
+async function buildRequest(row: GenerationRow): Promise<ClipRequest> {
   const settings = row.settings
   const seed = Math.floor(Math.random() * 2 ** 31)
   const base = { seed, name: row.id, interpolate: await interpolationStep() }
