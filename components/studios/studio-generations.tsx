@@ -48,7 +48,7 @@ function Card({ job }: { job: Job }) {
       <li className={cn(cardClass, "items-center justify-center gap-3 px-6 text-center")}>
         <TriangleAlertIcon aria-hidden="true" className="size-7 text-destructive" />
         <p className="line-clamp-4 text-[13px]/4.75 text-muted-foreground">
-          {job.error} Your credits were refunded.
+          {job.error}
         </p>
         <RemoveButton job={job} />
       </li>

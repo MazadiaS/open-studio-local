@@ -1,32 +1,29 @@
 /**
  * Every model the studio offers, with what it accepts and what it costs.
  *
- * Capabilities and prices come from the AI Gateway model list
- * (https://ai-gateway.vercel.sh/v1/models). Prices are the provider's list
- * price in USD; credits add our margin on top, see `toCredits`.
+ * Local edition: generation runs on this PC through ComfyUI, so nothing is
+ * paid for. What a generation "costs" is the time it holds the GPU. The
+ * `credits` a job carries are its estimated GPU minutes, measured on this
+ * RTX 3060 (MiniMax H3, 8 steps: 864x480 5 s about 4-5 min, 1344x768 5 s
+ * about 15 min).
  */
 
-/** What one credit sells for, in USD. Plans are priced close to this. */
-export const CREDIT_USD = 0.01
-/** Markup over provider cost. */
-export const MARGIN = 1.3
-
-/** Provider cost plus margin, in whole credits. Nothing is free. */
-export function toCredits(usd: number) {
-  return Math.max(1, Math.ceil((usd * MARGIN) / CREDIT_USD))
+/** Estimated GPU seconds, in whole minutes. Nothing is free. */
+export function toCredits(gpuSeconds: number) {
+  return Math.max(1, Math.ceil(gpuSeconds / 60))
 }
 
-/** "1 credit", "1,250 credits". */
-export function formatCredits(credits: number) {
-  return `${credits.toLocaleString()} ${credits === 1 ? "credit" : "credits"}`
+/** "~1 min", "~15 min" of GPU time. */
+export function formatCredits(minutes: number) {
+  return `~${minutes.toLocaleString()} min`
 }
 
 // ---------------------------------------------------------------- video
 
+/** H3's two working sizes here: its 480p draft and its native 768p maximum. */
 export const RESOLUTIONS = {
   "480p": "864x480",
-  "720p": "1280x720",
-  "1080p": "1920x1080",
+  "768p": "1344x768",
 } as const
 
 export type Resolution = keyof typeof RESOLUTIONS
@@ -34,8 +31,22 @@ export type Resolution = keyof typeof RESOLUTIONS
 export const ASPECT_RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"] as const
 export type AspectRatio = (typeof ASPECT_RATIOS)[number]
 
+/**
+ * Width and height for a size and ratio: the pixel count of the size's 16:9
+ * frame, reshaped to the ratio, on a 32-pixel grid (864x480, 480x864, 640x640,
+ * 1344x768, 1024x1024...).
+ */
+export function dimensions(resolution: Resolution, aspectRatio: AspectRatio) {
+  const [baseWidth, baseHeight] = RESOLUTIONS[resolution].split("x").map(Number)
+  const pixels = baseWidth * baseHeight
+  const [w, h] = aspectRatio.split(":").map(Number)
+  const ratio = w / h
+  const snap = (value: number) => Math.max(256, Math.round(value / 32) * 32)
+  return { width: snap(Math.sqrt(pixels * ratio)), height: snap(Math.sqrt(pixels / ratio)) }
+}
+
 export type VideoModel = {
-  /** AI Gateway model string. */
+  /** Our own id for the local model. */
   id: string
   name: string
   vendor: string
@@ -47,61 +58,23 @@ export type VideoModel = {
   frames: "start-and-end" | "start"
   /** Takes the output ratio from the start frame instead of a fixed one. */
   adaptiveRatio: boolean
-  usdPerSecond: (resolution: Resolution, audio: boolean) => number
+  /** GPU seconds per second of clip on this PC. */
+  gpuSecondsPerSecond: (resolution: Resolution, audio: boolean) => number
 }
 
 export const VIDEO_MODELS: readonly VideoModel[] = [
   {
-    id: "bytedance/seedance-2.5",
-    name: "Seedance 2.5",
-    vendor: "ByteDance",
-    description: "30-second storytelling with native audio",
-    durations: [5, 10, 15, 30],
-    aspectRatios: ASPECT_RATIOS,
-    resolutions: ["480p", "720p", "1080p"],
-    frames: "start-and-end",
-    adaptiveRatio: true,
-    // Seedance bills per token; these are the per-second equivalents.
-    usdPerSecond: (resolution) =>
-      ({ "480p": 0.103, "720p": 0.231, "1080p": 0.569 })[resolution],
-  },
-  {
-    id: "google/veo-3.1-fast-generate-001",
-    name: "Veo 3.1 Fast",
-    vendor: "Google",
-    description: "Sharp, physical motion in short clips",
-    durations: [4, 6, 8],
-    aspectRatios: ["16:9", "9:16"],
-    resolutions: ["720p", "1080p"],
+    id: "local/minimax-h3",
+    name: "MiniMax H3",
+    vendor: "Local · RTX 3060",
+    description: "Video with native sound, 8-step turbo, on this PC",
+    durations: [3, 5],
+    aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
+    resolutions: ["480p", "768p"],
     frames: "start-and-end",
     adaptiveRatio: false,
-    usdPerSecond: (_resolution, audio) => (audio ? 0.15 : 0.1),
-  },
-  {
-    id: "alibaba/wan-v3.0-video",
-    name: "Wan 3.0",
-    vendor: "Alibaba",
-    description: "The cheapest way to try an idea",
-    durations: [5, 10, 15],
-    aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
-    resolutions: ["480p", "720p", "1080p"],
-    frames: "start-and-end",
-    adaptiveRatio: true,
-    usdPerSecond: (resolution) =>
-      ({ "480p": 0.05, "720p": 0.1, "1080p": 0.2 })[resolution],
-  },
-  {
-    id: "spacexai/grok-imagine-video-1.5",
-    name: "Grok Imagine 1.5",
-    vendor: "SpaceXAI",
-    description: "Stylised clips from a prompt or image",
-    durations: [5, 10, 15],
-    aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
-    resolutions: ["480p", "720p", "1080p"],
-    frames: "start",
-    adaptiveRatio: false,
-    usdPerSecond: (resolution) =>
-      ({ "480p": 0.08, "720p": 0.14, "1080p": 0.25 })[resolution],
+    // Measured: 864x480 5 s 245-330 s, 1344x768 5 s 917 s (2026-12-19).
+    gpuSecondsPerSecond: (resolution) => ({ "480p": 60, "768p": 185 })[resolution],
   },
 ]
 
@@ -111,10 +84,11 @@ export function getVideoModel(id: string) {
 
 // ----------------------------------------------------------- video edit
 
-/** The model behind Edit Video: it takes a clip and images as references. */
+/**
+ * The model behind Edit Video. Local edition: editing needs the H3 ref2va
+ * or ControlNet models, which are not installed, so the route refuses it.
+ */
 export const EDIT_MODEL = VIDEO_MODELS[0]
-/** The model that turns the user's intent into a shot-by-shot direction. */
-export const DIRECTOR_MODEL = "google/gemini-3.8-flash"
 
 export const EDIT_MODES = [
   {
@@ -146,14 +120,14 @@ export const EDIT_MAX_REFERENCES = 4
 
 // -------------------------------------------------------------- studios
 
-/** Seedance behind Cinema Studio: long clips, both frames, native audio. */
+/** H3 behind Cinema Studio: both frames, native audio. */
 export const CINEMA_MODEL = VIDEO_MODELS[0]
-/** Marketing Studio needs a model that takes product images as references. */
+/** H3 behind Marketing Studio: the first product photo is the start frame. */
 export const MARKETING_MODEL = VIDEO_MODELS[0]
 /** Ads are short: the lengths Marketing Studio offers. */
-export const MARKETING_DURATIONS = [5, 10, 15] as const
+export const MARKETING_DURATIONS = [3, 5] as const
 /** The models that speak: they generate a voice with the picture. */
-export const LIPSYNC_MODELS: readonly VideoModel[] = [VIDEO_MODELS[1], VIDEO_MODELS[0]]
+export const LIPSYNC_MODELS: readonly VideoModel[] = [VIDEO_MODELS[0]]
 /** A talking clip is one line, so the long durations are left out. */
 export const LIPSYNC_MAX_SECONDS = 15
 

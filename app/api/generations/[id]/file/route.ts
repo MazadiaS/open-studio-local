@@ -2,10 +2,7 @@ import { and, eq } from "drizzle-orm"
 
 import { getDb, schema } from "@/lib/db"
 import { requireMember } from "@/lib/server/session"
-import { extensionFor, signUrl } from "@/lib/storage"
-
-/** How long a signed bucket link works, in seconds. */
-const LINK_TTL = 60 * 60
+import { extensionFor, serveObject } from "@/lib/storage"
 
 /**
  * A file name from the first words of a prompt, such as `neon-city-at-night`.
@@ -19,8 +16,7 @@ function fileName(prompt: string) {
 
 /**
  * The permanent address of a generation's result; `?i=` picks one of several.
- * The bucket is private, so this checks the file is the organization's and
- * redirects to a fresh signed link; the link expires, this address does not.
+ * Local edition: the file is streamed from disk (with Range, for seeking).
  * `?download` saves the file instead, named after its prompt.
  */
 export async function GET(
@@ -54,19 +50,9 @@ export async function GET(
     return new Response("File not found.", { status: 404 })
   }
 
-  const url = await signUrl(output.key, {
-    expiresIn: LINK_TTL,
+  return serveObject(output.key, request, {
     downloadAs: query.has("download")
       ? `${fileName(generation.settings.prompt)}-${index + 1}.${extensionFor(output.contentType)}`
       : undefined,
-  })
-
-  return new Response(null, {
-    status: 307,
-    headers: {
-      Location: url,
-      // Seeking re-requests this address; reuse the link while it is valid.
-      "Cache-Control": `private, max-age=${LINK_TTL - 10 * 60}`,
-    },
   })
 }

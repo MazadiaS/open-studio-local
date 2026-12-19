@@ -1,22 +1,13 @@
-import { auth } from "@clerk/nextjs/server"
-
 /**
- * The signed-in member and their active organization. Everything in the
- * studio belongs to an organization, so a request without one is refused.
+ * Local edition: one person on one PC, no accounts. Every request is the same
+ * local member of the same local organization, so the rest of the code keeps
+ * its upstream shape (rows are still scoped by org and user).
  */
-export async function requireMember() {
-  const { isAuthenticated, userId, orgId } = await auth()
+export const LOCAL_USER_ID = "local-user"
+export const LOCAL_ORG_ID = "local"
 
-  if (!isAuthenticated) {
-    return { error: Response.json({ error: "Sign in first." }, { status: 401 }) }
-  }
-  if (!orgId) {
-    return {
-      error: Response.json(
-        { error: "Choose an organization first." },
-        { status: 403 }
-      ),
-    }
-  }
-  return { userId, orgId }
+export async function requireMember(): Promise<
+  { error: Response; userId?: undefined; orgId?: undefined } | { error?: undefined; userId: string; orgId: string }
+> {
+  return { userId: LOCAL_USER_ID, orgId: LOCAL_ORG_ID }
 }

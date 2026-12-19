@@ -74,7 +74,7 @@ export function EditRail() {
   const [clip, setClip] = useState<Upload | null>(null)
   const [references, setReferences] = useState<Upload[]>([])
   const [prompt, setPrompt] = useState("")
-  const [resolution, setResolution] = useState<Resolution>("720p")
+  const [resolution, setResolution] = useState<Resolution>("480p")
 
   const activeMode = EDIT_MODES.find((candidate) => candidate.id === mode)!
   const ready = clip && (prompt.trim() || references.length > 0)

@@ -165,10 +165,8 @@ export type Job = {
   /** Permanent links to the stored results, set once the job has completed. */
   outputs: { url: string; contentType: string }[]
   error?: string
-  /** While pending: the Trigger.dev run doing the work… */
-  runId?: string
-  /** …and a token that lets this browser read that run, and nothing else. */
-  publicAccessToken?: string
+  /** While pending: what the local worker is doing, e.g. "Generating · step 3/8". */
+  step?: string
 }
 
 /** Seconds an edit is billed for: the clip's length, in whole seconds. */
@@ -180,15 +178,16 @@ export function editDuration(clipDuration: number) {
 }
 
 /**
- * Provider cost of a generation in USD, from list prices. Pinned to the
- * request, so it can be shown before generating and charged when it starts.
+ * Local edition: estimated GPU seconds of a generation on this PC, from
+ * measured H3 timings. Kinds without a local model keep upstream's formula
+ * on zero prices; the route refuses them anyway.
  */
-export function estimateUsd(settings: GenerationSettings) {
+export function estimateGpuSeconds(settings: GenerationSettings) {
   switch (settings.kind) {
     case "video": {
       const model = getVideoModel(settings.model)!
       return (
-        settings.duration * model.usdPerSecond(settings.resolution, settings.audio)
+        settings.duration * model.gpuSecondsPerSecond(settings.resolution, settings.audio)
       )
     }
     case "video-edit":
@@ -196,7 +195,7 @@ export function estimateUsd(settings: GenerationSettings) {
       // generation of the same length. One cent covers the direction step.
       return (
         editDuration(settings.clipDuration) *
-          EDIT_MODEL.usdPerSecond(settings.resolution, true) *
+          EDIT_MODEL.gpuSecondsPerSecond(settings.resolution, true) *
           1.2 +
         0.01
       )
@@ -208,25 +207,26 @@ export function estimateUsd(settings: GenerationSettings) {
     case "cinema":
       return (
         settings.duration *
-          CINEMA_MODEL.usdPerSecond(settings.resolution, settings.audio) +
+          CINEMA_MODEL.gpuSecondsPerSecond(settings.resolution, settings.audio) +
         0.01
       )
     case "lipsync":
       return (
         settings.duration *
-        getLipsyncModel(settings.model)!.usdPerSecond(settings.resolution, true)
+        getLipsyncModel(settings.model)!.gpuSecondsPerSecond(settings.resolution, true)
       )
     case "marketing":
       return (
         settings.duration *
-          MARKETING_MODEL.usdPerSecond(settings.resolution, true) +
+          MARKETING_MODEL.gpuSecondsPerSecond(settings.resolution, true) +
         0.01
       )
   }
 }
 
+/** Estimated GPU minutes, shown on the Generate button and stored as `credits`. */
 export function creditCost(settings: GenerationSettings) {
-  return toCredits(estimateUsd(settings))
+  return toCredits(estimateGpuSeconds(settings))
 }
 
 type Body = Record<string, unknown>
@@ -441,14 +441,3 @@ export function parseGenerationSettings(
       return null
   }
 }
-
-/** The Trigger.dev task that runs each kind of generation. */
-export const TASK_IDS = {
-  video: "generate-video",
-  "video-edit": "edit-video",
-  image: "generate-image",
-  audio: "generate-speech",
-  cinema: "cinema-shot",
-  lipsync: "lipsync-video",
-  marketing: "marketing-ad",
-} as const satisfies Record<GenerationKind, string>

@@ -54,7 +54,7 @@ export function LipsyncStudio() {
   const [modelId, setModelId] = useState(LIPSYNC_MODELS[0].id)
   const [duration, setDuration] = useState(lipsyncDurations(LIPSYNC_MODELS[0])[0])
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("9:16")
-  const [resolution, setResolution] = useState<Resolution>("720p")
+  const [resolution, setResolution] = useState<Resolution>("480p")
 
   const model = getLipsyncModel(modelId)!
   const voice = findChoice(LIPSYNC_VOICES, voiceId)!
@@ -139,7 +139,7 @@ export function LipsyncStudio() {
                   prefix: "from",
                   credits: toCredits(
                     lipsyncDurations(candidate)[0] *
-                      candidate.usdPerSecond(candidate.resolutions[0], true)
+                      candidate.gpuSecondsPerSecond(candidate.resolutions[0], true)
                   ),
                 },
               }))}
@@ -188,7 +188,7 @@ export function LipsyncStudio() {
         <GenerateButton
           tall
           settings={settings}
-          estimate={toCredits(duration * model.usdPerSecond(resolution, true))}
+          estimate={toCredits(duration * model.gpuSecondsPerSecond(resolution, true))}
           onStarted={() => {
             setScript("")
             router.push("/studios/lipsync/generations")

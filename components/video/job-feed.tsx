@@ -33,7 +33,7 @@ function FailedFrame({ message }: { message?: string }) {
           Generation failed
         </p>
         <p className="max-w-md text-[13px]/4.75 text-muted-foreground">
-          {message} Your credits were refunded.
+          {message}
         </p>
       </div>
     </div>

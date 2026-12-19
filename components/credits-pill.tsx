@@ -1,27 +1,65 @@
 "use client"
 
-import Link from "next/link"
-import { SparkleIcon } from "lucide-react"
+import { useEffect, useState } from "react"
+import { CpuIcon } from "lucide-react"
 
 import { buttonVariants } from "@/components/ui/button"
-import { useCredits } from "@/lib/credits-store"
 import { cn } from "@/lib/utils"
 
-/** The active organization's credit balance, linking to where it went. */
+type GpuStatus = {
+  online: boolean
+  running: number
+  pending: number
+  ours: number
+}
+
+/**
+ * Local edition of the credits pill: where the GPU stands. ComfyUI is shared
+ * with other projects, so "busy" may be someone else's job.
+ */
 export function CreditsPill() {
-  const balance = useCredits()
+  const [status, setStatus] = useState<GpuStatus | null>(null)
+
+  useEffect(() => {
+    let stopped = false
+    async function load() {
+      try {
+        const response = await fetch("/api/gpu")
+        if (!stopped && response.ok) setStatus(await response.json())
+      } catch {
+        // Offline; keep what is shown.
+      }
+    }
+    void load()
+    const timer = setInterval(load, 10_000)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [])
+
+  const label = !status
+    ? "GPU"
+    : !status.online
+      ? "ComfyUI offline"
+      : status.running + status.pending === 0
+        ? "GPU idle"
+        : `GPU busy · ${status.running + status.pending} queued`
 
   return (
-    <Link
-      href="/credits"
+    <span
+      title="RTX 3060 through the shared ComfyUI on this PC"
       className={cn(
         buttonVariants({ variant: "secondary", size: "lg" }),
-        "gap-1.75 px-3 text-[13px] font-semibold"
+        "pointer-events-none gap-1.75 px-3 text-[13px] font-semibold"
       )}
     >
-      <SparkleIcon data-icon="inline-start" className="fill-primary text-primary" />
-      {balance === null ? "–" : balance.toLocaleString()}
-      <span className="font-medium text-muted-foreground max-lg:hidden">credits</span>
-    </Link>
+      <CpuIcon
+        data-icon="inline-start"
+        className={cn(status?.online === false ? "text-destructive" : "text-primary")}
+      />
+      {label}
+      <span className="font-medium text-muted-foreground max-lg:hidden">local</span>
+    </span>
   )
 }

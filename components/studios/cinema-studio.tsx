@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react"
 import Image from "next/image"
-import { useAuth, useClerk } from "@clerk/nextjs"
+import { useAuth, useClerk } from "@/lib/local-auth"
 import {
   CheckIcon,
   PlusIcon,
@@ -311,7 +311,7 @@ export function CinemaStudio() {
   const [lighting, setLighting] = useState(CINEMA_LIGHTING[0].id)
   const [duration, setDuration] = useState(CINEMA_MODEL.durations[0])
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("16:9")
-  const [resolution, setResolution] = useState<Resolution>("720p")
+  const [resolution, setResolution] = useState<Resolution>("480p")
 
   const settings: CinemaSettings = {
     kind: "cinema",

@@ -50,7 +50,7 @@ export function MarketingStudio() {
   const [brief, setBrief] = useState("")
   const [duration, setDuration] = useState<number>(MARKETING_DURATIONS[0])
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("9:16")
-  const [resolution, setResolution] = useState<Resolution>("720p")
+  const [resolution, setResolution] = useState<Resolution>("480p")
 
   // A photo still uploading is not in `products` yet: Generate waits for it,
   // or the ad would be made, and charged, from the earlier photos alone.
@@ -177,7 +177,7 @@ export function MarketingStudio() {
           tall
           settings={settings}
           estimate={toCredits(
-            duration * MARKETING_MODEL.usdPerSecond(resolution, true) + 0.01,
+            duration * MARKETING_MODEL.gpuSecondsPerSecond(resolution, true) + 0.01,
           )}
           onStarted={() => {
             setProducts([])

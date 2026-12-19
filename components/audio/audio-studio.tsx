@@ -64,7 +64,7 @@ function Clip({ job }: { job: Job }) {
       <li className={cn(clipClass, "bg-card")}>
         <TriangleAlertIcon aria-hidden="true" className="size-7 shrink-0 text-destructive" />
         <p className="flex-1 text-[13px]/4.75 text-muted-foreground">
-          {job.error} Your credits were refunded.
+          {job.error}
         </p>
         {remove}
       </li>

@@ -78,7 +78,7 @@ function JobTiles({ job }: { job: Job }) {
       >
         <TriangleAlertIcon aria-hidden="true" className="size-7 text-destructive" />
         <p className="text-xs/4.5 text-muted-foreground">
-          {job.error} Your credits were refunded.
+          {job.error}
         </p>
         <RemoveButton job={job} />
       </li>

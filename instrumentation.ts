@@ -1,14 +1,16 @@
-import * as Sentry from "@sentry/nextjs"
-
+/**
+ * Runs once when the server starts, before it takes requests: applies the
+ * database migrations and starts the generation worker (the local stand-in
+ * for upstream's Trigger.dev tasks).
+ */
 export async function register() {
-  if (process.env.NEXT_RUNTIME === "nodejs") {
-    await import("./sentry.server.config")
-  }
+  if (process.env.NEXT_RUNTIME !== "nodejs") return
 
-  if (process.env.NEXT_RUNTIME === "edge") {
-    await import("./sentry.edge.config")
+  const { migrateDb } = await import("@/lib/db")
+  await migrateDb()
+
+  if (process.env.OPENSTUDIO_WORKER !== "0") {
+    const { startWorker } = await import("@/lib/local/worker")
+    startWorker()
   }
 }
-
-// Captures errors from Server Components, route handlers and proxy.ts.
-export const onRequestError = Sentry.captureRequestError

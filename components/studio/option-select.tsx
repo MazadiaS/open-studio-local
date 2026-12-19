@@ -1,6 +1,6 @@
 "use client"
 
-import { SparkleIcon } from "lucide-react"
+import { ClockIcon } from "lucide-react"
 
 import {
   Select,
@@ -109,8 +109,8 @@ function OptionPrice({ price }: { price: Price }) {
   return (
     <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
       {price.prefix}
-      <SparkleIcon className="size-2.75 fill-foreground text-foreground" />
-      <span className="font-semibold text-foreground">{price.credits}</span>
+      <ClockIcon className="size-2.75 text-foreground" />
+      <span className="font-semibold text-foreground">~{price.credits} min</span>
       {price.suffix}
     </span>
   )

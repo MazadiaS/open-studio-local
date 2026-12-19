@@ -43,12 +43,13 @@ export function ControlRail() {
   const router = useRouter()
   const preset = useSelectedPreset()
   const [prompt, setPrompt] = useState("")
-  const [enhance, setEnhance] = useState(true)
+  // No local LLM to rewrite prompts yet, so this starts off.
+  const [enhance, setEnhance] = useState(false)
   const [audio, setAudio] = useState(true)
   const [modelId, setModelId] = useState(VIDEO_MODELS[0].id)
   const [duration, setDuration] = useState(5)
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>("16:9")
-  const [resolution, setResolution] = useState<Resolution>("720p")
+  const [resolution, setResolution] = useState<Resolution>("480p")
   const [startFrame, setStartFrame] = useState<Upload | null>(null)
   const [endFrame, setEndFrame] = useState<Upload | null>(null)
 
@@ -179,7 +180,7 @@ export function ControlRail() {
             prefix: "from",
             credits: toCredits(
               candidate.durations[0] *
-                candidate.usdPerSecond(candidate.resolutions[0], false)
+                candidate.gpuSecondsPerSecond(candidate.resolutions[0], false)
             ),
           },
         }))}
@@ -208,7 +209,7 @@ export function ControlRail() {
 
       <GenerateButton
         settings={prompt.trim() ? settings : null}
-        estimate={toCredits(duration * model.usdPerSecond(resolution, audio))}
+        estimate={toCredits(duration * model.gpuSecondsPerSecond(resolution, audio))}
         onStarted={() => router.push("/video/history")}
       />
     </Rail>

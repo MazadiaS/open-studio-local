@@ -8,15 +8,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Design before code
+## Local edition
 
-Never code UI without a design. Every UI addition or change goes through three steps, in order:
-
-1. A Mobbin reference from Higgsfield for the screen or pattern.
-2. A Paper design in our "OpenStudio — AI Video MVP" file.
-3. The build, with shadcn.
-
-In the pull request, map each UI change to its Paper screen and its Mobbin reference.
+This is a local fork of OpenStudio that runs on one PC (linuxbox, RTX 3060 12 GB) with no cloud services.
+It is bound to 127.0.0.1 and has one user. Keep the upstream UI; change the blocks below, not the screens.
 
 ## Data
 
@@ -24,20 +19,15 @@ All data is test data. No backwards compatibility is needed, and database migrat
 
 ## Building blocks
 
-When a prompt is big or vague, do not invent a solution. Pick the matching block below, load its skill or MCP first, then build. Ask only if nothing here fits.
+When a prompt is big or vague, do not invent a solution. Pick the matching block below. Ask only if nothing here fits.
 
-| Need | Use | Load first | How we use it here |
-| --- | --- | --- | --- |
-| Research | Firecrawl | Firecrawl MCP | Web search, scraping, docs lookup. |
-| Design | Paper MCP, Mobbin | Paper guide (`get_guide`), `mobbin:*` skills | Mobbin for references, Paper for the design. Build the UI with shadcn (`shadcn` skill, `components/ui`). |
-| Framework | Next.js 16 | `node_modules/next/dist/docs/` (see above) | App Router in `app/`, route handlers in `app/api/`, `proxy.ts` instead of middleware. |
-| Auth, organizations, billing | Clerk | `clerk-*` skills | `clerkMiddleware()` in `proxy.ts`, `auth()` in route handlers. Organizations are mandatory: scope data by Clerk `orgId`. Plans and subscriptions live in Clerk Billing; the only billing table of ours is the credit ledger (`lib/credits.ts`). No custom auth or org tables. |
-| Deployment, database, object storage, other services | Railway | `use-railway` skill, Railway MCP | Postgres through Drizzle (`lib/db`, migrations in `drizzle/`). Private bucket through the S3 client (`lib/storage.ts`, `AWS_*` env). New infrastructure goes on Railway too. |
-| Durability, background jobs, agent sessions | Trigger.dev | `trigger-*` skills (below) | Tasks in `src/trigger/`, triggered from route handlers with `tasks.trigger`. Anything slow, retried, scheduled, or long-lived goes in a task, not a request. |
-| AI tooling, model providers | AI SDK | `ai-sdk` skill | `ai` v7 with AI Gateway model strings (`AI_GATEWAY_API_KEY`), called from inside Trigger.dev tasks. No provider SDKs. Models and prices live in `lib/catalog.ts`; every generation is charged credits up front and refunded if it fails. |
-
-<!-- TRIGGER.DEV SKILLS START -->
-## Trigger.dev agent skills
-
-This project has Trigger.dev agent skills installed in `.claude/skills/`. Before writing or changing Trigger.dev code (background tasks, scheduled tasks, realtime, or chat.agent AI agents), load the most relevant skill: `trigger-authoring-chat-agent`, `trigger-authoring-tasks`, `trigger-chat-agent-advanced`, `trigger-cost-savings`, `trigger-getting-started`, `trigger-realtime-and-frontend`.
-<!-- TRIGGER.DEV SKILLS END -->
+| Need | Use | How we use it here |
+| --- | --- | --- |
+| Framework | Next.js 16 | App Router in `app/`, route handlers in `app/api/`, `proxy.ts` instead of middleware. Read `node_modules/next/dist/docs/` first (see above). UI with shadcn (`components/ui`). |
+| Video generation | ComfyUI on 127.0.0.1:8188 (shared, user `reels`) | `lib/local/comfy.ts` builds the MiniMax H3 graph and talks to ComfyUI's HTTP API only. Never restart ComfyUI, install nodes or touch `/home/reels`; never cancel prompts that are not ours. Models and GPU-time estimates live in `lib/catalog.ts`. |
+| Durability, background jobs | `lib/local/worker.ts` | Started once per server from `instrumentation.ts`. Pending `generations` rows are the queue; one job at a time; the ComfyUI prompt id is kept in `run_id` so a restart resumes. Route handlers only insert rows and call `wakeWorker()`. |
+| Database | PGlite (embedded Postgres) via Drizzle | `lib/db`, migrations in `drizzle/` (applied at startup). Data in `../data/db`. Only one process may open it: never start a second server or a separate worker on the same folder. |
+| Files | Local disk | `lib/storage.ts`, under `../data/media`, served by `app/api/generations/[id]/file` with Range support. |
+| Auth | none | `lib/server/session.ts` returns the one local member; `lib/local-auth.ts` stands in for Clerk's hooks. |
+| Quality add-ons | `lib/local/quality.ts` | Upscale / interpolation steps switch on only when their models exist. Candidates and licences: `../MODELS.md`. Never download models without the owner's OK. |
+| Logs | `lib/local/log.ts` | JSON lines in `../data/logs/app.log`. |

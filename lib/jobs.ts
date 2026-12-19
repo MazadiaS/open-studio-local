@@ -1,11 +1,9 @@
 "use client"
 
 import { useEffect, useSyncExternalStore } from "react"
-import { useAuth } from "@clerk/nextjs"
-import * as Sentry from "@sentry/nextjs"
 
-import { refreshCredits } from "@/lib/credits-store"
 import type { GenerationKind, GenerationSettings, Job } from "@/lib/generation"
+import { useAuth } from "@/lib/local-auth"
 
 export type { Job }
 
@@ -47,10 +45,9 @@ export async function refreshJobs(kind: GenerationKind) {
   }
 }
 
-/** Called when a run ends: its result, and any refund, are now on the server. */
+/** Called when a run ends: its result is now on the server. */
 export function settleJobs(kind: GenerationKind) {
   void refreshJobs(kind)
-  void refreshCredits()
 }
 
 /** The active organization's generations of one kind, newest first. */
@@ -82,17 +79,8 @@ export class StartError extends Error {
   }
 }
 
-/** Typing this as the prompt logs a demo warning to Sentry. */
-const DEMO_PROMPT = "sentry demo"
-
 /** Starts a generation. Rejects with a readable message if it cannot start. */
 export async function startJob(settings: GenerationSettings) {
-  if ("prompt" in settings && settings.prompt.trim().toLowerCase() === DEMO_PROMPT) {
-    Sentry.logger.warn("Demo prompt submitted from the Generate button", {
-      kind: settings.kind,
-    })
-  }
-
   const response = await fetch("/api/generations", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -111,7 +99,6 @@ export async function startJob(settings: GenerationSettings) {
 
   bump(settings.kind)
   setJobs(settings.kind, [result.job, ...(jobs.get(settings.kind) ?? EMPTY)])
-  void refreshCredits()
 }
 
 /**

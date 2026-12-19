@@ -1,22 +1,24 @@
 "use client"
 
 import { useEffect } from "react"
-import { useRealtimeRun } from "@trigger.dev/react-hooks"
 
 import type { Job } from "@/lib/generation"
-import { settleJobs } from "@/lib/jobs"
+import { refreshJobs } from "@/lib/jobs"
 
 export type RunState = {
-  /** The step the task last reported, if it has reported one. */
+  /** The step the worker last reported, if it has reported one. */
   step?: string
   /** The live connection dropped; the run itself may still be going. */
   lost: boolean
 }
 
+/** How often a pending job is checked on. */
+const POLL_MS = 4000
+
 /**
- * Follows a pending job's Trigger.dev run live and hands its state to
- * `children`. The server records how the run ends, so once it is over the
- * jobs and the balance are simply loaded again.
+ * Follows a pending job and hands its state to `children`. Local edition:
+ * the worker runs in the app server, so following a job is reloading the
+ * jobs of its kind until it is no longer pending.
  */
 export function RunStatus({
   job,
@@ -25,21 +27,12 @@ export function RunStatus({
   job: Job
   children: (state: RunState) => React.ReactNode
 }) {
-  const { run, error } = useRealtimeRun(job.runId, {
-    accessToken: job.publicAccessToken,
-    enabled: Boolean(job.runId && job.publicAccessToken),
-    skipColumns: ["payload"],
-  })
-  const finished = Boolean(run?.finishedAt)
   const kind = job.settings.kind
 
   useEffect(() => {
-    if (finished) settleJobs(kind)
-  }, [finished, kind])
+    const timer = setInterval(() => void refreshJobs(kind), POLL_MS)
+    return () => clearInterval(timer)
+  }, [kind])
 
-  const step = run?.metadata?.step
-  return children({
-    step: typeof step === "string" ? step : undefined,
-    lost: Boolean(error) || !job.runId || !job.publicAccessToken,
-  })
+  return children({ step: job.step, lost: false })
 }

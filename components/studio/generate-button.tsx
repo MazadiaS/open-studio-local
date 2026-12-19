@@ -1,17 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
-import { useAuth, useClerk } from "@clerk/nextjs"
-import * as Sentry from "@sentry/nextjs"
-import { SparkleIcon } from "lucide-react"
+import { ClockIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { formatCredits } from "@/lib/catalog"
-import { useCredits } from "@/lib/credits-store"
 import { creditCost, type GenerationSettings } from "@/lib/generation"
 import { StartError, startJob } from "@/lib/jobs"
+import { useAuth, useClerk } from "@/lib/local-auth"
 import { cn } from "@/lib/utils"
 
 type GenerateButtonProps = {
@@ -28,8 +25,8 @@ type GenerateButtonProps = {
 }
 
 /**
- * Starts a generation and shows what it will cost the organization. Visitors
- * sign in first; an organization without enough credits is sent to the plans.
+ * Starts a generation and shows roughly how long it will hold the GPU.
+ * Local edition: no sign-in and no credits.
  */
 export function GenerateButton({
   settings,
@@ -41,12 +38,10 @@ export function GenerateButton({
 }: GenerateButtonProps) {
   const clerk = useClerk()
   const { isLoaded, isSignedIn } = useAuth()
-  const balance = useCredits()
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<StartError | null>(null)
 
   const cost = settings ? creditCost(settings) : estimate
-  const short = balance !== null && cost !== undefined && balance < cost
 
   async function generate() {
     if (!settings) return
@@ -62,9 +57,7 @@ export function GenerateButton({
       onStarted?.()
     } catch (cause) {
       // A StartError is the server saying no; anything else is a bug.
-      if (!(cause instanceof StartError)) {
-        Sentry.captureException(cause, { tags: { feature: "generate", kind: settings.kind } })
-      }
+      if (!(cause instanceof StartError)) console.error(cause)
       setError(
         cause instanceof StartError
           ? cause
@@ -74,8 +67,6 @@ export function GenerateButton({
       setStarting(false)
     }
   }
-
-  const needsCredits = short || error?.code === "insufficient_credits"
 
   return (
     <div className={cn("flex shrink-0 flex-col gap-2", tall && "sm:w-37.5", className)}>
@@ -100,29 +91,21 @@ export function GenerateButton({
         )}
         {cost !== undefined && (
           <span className={cn("flex items-center gap-1", tall && "text-[13px]")}>
-            <SparkleIcon data-icon="inline-start" className="fill-current" />
-            {tall ? formatCredits(cost) : cost.toLocaleString()}
+            <ClockIcon data-icon="inline-start" />
+            {formatCredits(cost)}
           </span>
         )}
       </Button>
 
-      {needsCredits ? (
-        <p role="alert" className="text-xs/4.5 text-muted-foreground">
-          Not enough credits.{" "}
-          <Link href="/pricing" className="font-semibold text-primary">
-            Add credits
-          </Link>
-        </p>
-      ) : error ? (
+      {error ? (
         <p role="alert" className="text-xs/4.5 text-destructive">
           {error.message}
         </p>
       ) : (
         !tall &&
-        !inline &&
-        balance !== null && (
+        !inline && (
           <p className="text-center text-xs/4.5 text-muted-foreground">
-            {balance.toLocaleString()} credits left
+            Estimated GPU time on this PC
           </p>
         )
       )}

@@ -1,4 +1,3 @@
-import { getBalance } from "@/lib/credits"
 import { requireMember } from "@/lib/server/session"
 import {
   UPLOAD_TTL_MS,
@@ -51,15 +50,6 @@ export async function POST(request: Request) {
     return Response.json(
       { error: `That file is over the ${limit / MB} MB limit.` },
       { status: 413 }
-    )
-  }
-
-  // Storage is paid for by generations, so an organization that cannot
-  // start one has no use for a reference, and no allowance to store it.
-  if ((await getBalance(member.orgId)) <= 0) {
-    return Response.json(
-      { error: "Add credits to upload references.", code: "insufficient_credits" },
-      { status: 402 }
     )
   }
 

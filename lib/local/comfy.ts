@@ -1,0 +1,310 @@
+/**
+ * The ComfyUI on this PC (shared with other projects): its HTTP API only.
+ * The H3 graph is a port of ~/h3-study/h3run.py, itself flattened from
+ * ComfyUI's bundled `video_minimax_h3_t2v` template with the turbo LoRA on.
+ */
+
+export const COMFY_URL = process.env.COMFYUI_URL ?? "http://127.0.0.1:8188"
+
+/** The H3 files installed in ComfyUI's model folders. */
+export const H3_FILES = {
+  unet: "minimax_h3_fl2va_pruned_w6a8.safetensors",
+  lora: "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+  textEncoder: "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+  videoVae: "minimax_h3_video_vae_int8_convrot.safetensors",
+  audioVae: "minimax_h3_audio_vae_fp32.safetensors",
+}
+
+/** ComfyUI's subfolder for everything this app uploads or saves. */
+const SUBFOLDER = "openstudio"
+
+/** Frames for a length in seconds, on H3's 17k+5 grid at 24 fps (5 s → 124). */
+export function frameCount(seconds: number) {
+  const n = Math.max(5, Math.round(seconds * 24))
+  return n + ((((5 - (n % 17)) % 17) + 17) % 17)
+}
+
+export type H3Request = {
+  prompt: string
+  width: number
+  height: number
+  seconds: number
+  seed: number
+  steps?: number
+  /** Sound on: decode H3's audio latent into the clip. */
+  audio: boolean
+  /** ComfyUI input names (from `uploadImage`) of pinned frames. */
+  firstFrame?: string
+  lastFrame?: string
+  /** Optional post steps, only when their models are installed. */
+  interpolate?: { model: string; multiplier: number }
+  /** File name prefix inside ComfyUI's output folder. */
+  name: string
+}
+
+type Graph = Record<string, { class_type: string; inputs: Record<string, unknown> }>
+
+/** The API-format graph for one H3 clip. */
+export function buildH3Graph(request: H3Request): Graph {
+  const graph: Graph = {}
+  let next = 1
+  const node = (class_type: string, inputs: Record<string, unknown>) => {
+    const id = String(next++)
+    graph[id] = { class_type, inputs }
+    return id
+  }
+
+  const unet = node("UNETLoader", { unet_name: H3_FILES.unet, weight_dtype: "default" })
+  const model = node("LoraLoaderModelOnly", {
+    model: [unet, 0],
+    lora_name: H3_FILES.lora,
+    strength_model: 1.0,
+  })
+  const clip = node("CLIPLoader", {
+    clip_name: H3_FILES.textEncoder,
+    type: "minimax",
+    device: "default",
+  })
+  const vae = node("VAELoader", { vae_name: H3_FILES.videoVae })
+  const audioVae = node("VAELoader", { vae_name: H3_FILES.audioVae })
+
+  // Pinned frames are cropped to the clip's shape first.
+  const frame = (image: string) =>
+    node("ImageScale", {
+      image: [node("LoadImage", { image }), 0],
+      upscale_method: "lanczos",
+      width: request.width,
+      height: request.height,
+      crop: "center",
+    })
+
+  const conditioning = node("MiniMaxH3ImageToVideo", {
+    clip: [clip, 0],
+    vae: [vae, 0],
+    prompt: request.prompt,
+    width: request.width,
+    height: request.height,
+    length: frameCount(request.seconds),
+    ...(request.firstFrame && { first_frame: [frame(request.firstFrame), 0] }),
+    ...(request.lastFrame && { last_frame: [frame(request.lastFrame), 0] }),
+  })
+
+  const guider = node("BasicGuider", { model: [model, 0], conditioning: [conditioning, 0] })
+  const sampler = node("KSamplerSelect", { sampler_name: "res_multistep" })
+  const sigmas = node("BasicScheduler", {
+    model: [model, 0],
+    scheduler: "simple",
+    steps: request.steps ?? 8,
+    denoise: 1.0,
+  })
+  const noise = node("RandomNoise", { noise_seed: request.seed })
+  const sampled = node("SamplerCustomAdvanced", {
+    noise: [noise, 0],
+    guider: [guider, 0],
+    sampler: [sampler, 0],
+    sigmas: [sigmas, 0],
+    latent_image: [conditioning, 1],
+  })
+
+  let images = node("VAEDecode", { samples: [sampled, 0], vae: [vae, 0] })
+  let fps = 24
+  if (request.interpolate) {
+    images = node("FrameInterpolate", {
+      interp_model: [
+        node("FrameInterpolationModelLoader", { model_name: request.interpolate.model }),
+        0,
+      ],
+      images: [images, 0],
+      multiplier: request.interpolate.multiplier,
+    })
+    fps *= request.interpolate.multiplier
+  }
+
+  const video = node("CreateVideo", {
+    images: [images, 0],
+    fps,
+    ...(request.audio && {
+      audio: [node("VAEDecodeAudio", { samples: [sampled, 0], vae: [audioVae, 0] }), 0],
+    }),
+  })
+  node("SaveVideo", {
+    video: [video, 0],
+    filename_prefix: `${SUBFOLDER}/${request.name}`,
+    format: "auto",
+    // Dynamic combo input: the codec is keyed under its format (as in h3run.py).
+    "format.codec": "auto",
+  })
+  return graph
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(COMFY_URL + path, {
+    ...init,
+    signal: AbortSignal.timeout(60_000),
+  })
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "")
+    throw new ComfyError(`ComfyUI ${path} answered ${response.status}: ${detail.slice(0, 600)}`)
+  }
+  return response.json() as Promise<T>
+}
+
+export class ComfyError extends Error {}
+
+/** Puts an image into ComfyUI's input folder; returns the name LoadImage takes. */
+export async function uploadImage(body: Uint8Array, fileName: string, contentType: string) {
+  const form = new FormData()
+  form.append("image", new Blob([new Uint8Array(body)], { type: contentType }), fileName)
+  form.append("subfolder", SUBFOLDER)
+  form.append("overwrite", "true")
+  const result = await call<{ name: string; subfolder?: string }>("/upload/image", {
+    method: "POST",
+    body: form,
+  })
+  return result.subfolder ? `${result.subfolder}/${result.name}` : result.name
+}
+
+/** Queues a graph; returns its prompt id. */
+export async function submit(graph: Graph, clientId: string) {
+  const result = await call<{ prompt_id: string; node_errors?: unknown }>("/prompt", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: graph, client_id: clientId }),
+  })
+  return result.prompt_id
+}
+
+type QueueEntry = [number, string, ...unknown[]]
+type Queue = { queue_running: QueueEntry[]; queue_pending: QueueEntry[] }
+
+export async function getQueue() {
+  return call<Queue>("/queue")
+}
+
+type OutputFile = { filename: string; subfolder: string; type: string }
+type HistoryEntry = {
+  status: { status_str?: string; completed?: boolean; messages?: [string, Record<string, unknown>][] }
+  outputs: Record<string, Record<string, OutputFile[] | unknown>>
+}
+
+export type PromptState =
+  | { state: "done"; files: OutputFile[] }
+  | { state: "failed"; error: string }
+  | { state: "running" }
+  | { state: "queued"; ahead: number }
+  | { state: "missing" }
+
+/** Where a prompt is: finished (with its files), running, queued, or gone. */
+export async function promptState(promptId: string): Promise<PromptState> {
+  const history = await call<Record<string, HistoryEntry>>(`/history/${promptId}`)
+  const entry = history[promptId]
+  if (entry) {
+    const failure = entry.status.messages?.find(
+      ([type]) => type === "execution_error" || type === "execution_interrupted"
+    )
+    if (failure || entry.status.status_str === "error") {
+      const detail = failure?.[1] ?? {}
+      const message =
+        (detail.exception_message as string | undefined)?.trim() ??
+        (failure?.[0] === "execution_interrupted" ? "Interrupted in ComfyUI." : "ComfyUI reported an error.")
+      return { state: "failed", error: `${detail.node_type ?? "ComfyUI"}: ${message}`.slice(0, 500) }
+    }
+    const files = Object.values(entry.outputs).flatMap((output) =>
+      ["videos", "images", "gifs"].flatMap((field) => (output[field] as OutputFile[] | undefined) ?? [])
+    )
+    return { state: "done", files }
+  }
+
+  const queue = await getQueue()
+  if (queue.queue_running.some((item) => item[1] === promptId)) return { state: "running" }
+  const pending = [...queue.queue_pending].sort((a, b) => a[0] - b[0])
+  const index = pending.findIndex((item) => item[1] === promptId)
+  if (index >= 0) return { state: "queued", ahead: index + queue.queue_running.length }
+  return { state: "missing" }
+}
+
+/** Reads one output file through /view. */
+export async function readOutput(file: OutputFile) {
+  const query = new URLSearchParams(file as unknown as Record<string, string>)
+  const response = await fetch(`${COMFY_URL}/view?${query}`, {
+    signal: AbortSignal.timeout(120_000),
+  })
+  if (!response.ok) throw new ComfyError(`Reading ${file.filename} failed with ${response.status}.`)
+  return new Uint8Array(await response.arrayBuffer())
+}
+
+/** Removes one of OUR prompts from the queue (never someone else's). */
+export async function dequeue(promptId: string) {
+  await call("/queue", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ delete: [promptId] }),
+  }).catch(() => undefined)
+}
+
+/** Unloads models to give RAM back, only when nothing is queued. */
+export async function freeIfIdle() {
+  const queue = await getQueue()
+  if (queue.queue_running.length || queue.queue_pending.length) return false
+  await call("/free", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ unload_models: true, free_memory: true }),
+  }).catch(() => undefined)
+  return true
+}
+
+/** Model files a loader node offers, e.g. what is in `frame_interpolation/`. */
+export async function loaderOptions(nodeClass: string, input: string) {
+  try {
+    const info = await call<Record<string, { input: { required: Record<string, unknown[]> } }>>(
+      `/object_info/${nodeClass}`
+    )
+    const spec = info[nodeClass]?.input.required[input]
+    // Old style: [[...options]]; new style: ["COMBO", { options: [...] }]
+    if (Array.isArray(spec?.[0])) return spec[0] as string[]
+    const options = (spec?.[1] as { options?: string[] } | undefined)?.options
+    return options ?? []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Live progress from ComfyUI's websocket for our client id: the node that
+ * is running and the sampler's step. Best effort; polling is the backbone.
+ */
+export function watchProgress(
+  clientId: string,
+  onEvent: (event: { promptId?: string; node?: string; value?: number; max?: number }) => void
+) {
+  let socket: WebSocket | undefined
+  let closed = false
+  const open = () => {
+    if (closed) return
+    try {
+      socket = new WebSocket(`${COMFY_URL.replace(/^http/, "ws")}/ws?clientId=${clientId}`)
+    } catch {
+      return
+    }
+    socket.onmessage = (message) => {
+      if (typeof message.data !== "string") return
+      try {
+        const { type, data } = JSON.parse(message.data)
+        if (type === "executing") onEvent({ promptId: data?.prompt_id, node: data?.node ?? undefined })
+        if (type === "progress") onEvent({ promptId: data?.prompt_id, value: data?.value, max: data?.max })
+      } catch {
+        // Not ours to understand.
+      }
+    }
+    socket.onclose = () => {
+      if (!closed) setTimeout(open, 5000)
+    }
+    socket.onerror = () => socket?.close()
+  }
+  open()
+  return () => {
+    closed = true
+    socket?.close()
+  }
+}

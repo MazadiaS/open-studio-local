@@ -1,7 +1,7 @@
 "use client"
 
 import { useId, useState } from "react"
-import { useAuth, useClerk } from "@clerk/nextjs"
+import { useAuth, useClerk } from "@/lib/local-auth"
 import { PlusIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
