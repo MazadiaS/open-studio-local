@@ -9,6 +9,7 @@ import { PencilIcon, SparklesIcon, Volume1Icon, VolumeXIcon } from "lucide-react
 import { Rail } from "@/components/studio/studio-layout"
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
+import { ResolutionSelect } from "@/components/studio/resolution-select"
 import { UploadSlot } from "@/components/studio/upload-slot"
 import { buttonVariants } from "@/components/ui/button"
 import {
@@ -24,6 +25,7 @@ import {
   toCredits,
   type AspectRatio,
   type Resolution,
+  UNTIMED_RESOLUTIONS,
 } from "@/lib/catalog"
 import type { VideoSettings } from "@/lib/generation"
 import type { Upload } from "@/lib/upload"
@@ -199,17 +201,17 @@ export function ControlRail() {
           onValueChange={setAspectRatio}
           options={model.aspectRatios.map((value) => ({ value, label: value }))}
         />
-        <OptionSelect
-          label="Resolution"
+        <ResolutionSelect
           value={resolution}
           onValueChange={setResolution}
-          options={model.resolutions.map((value) => ({ value, label: value }))}
+          resolutions={model.resolutions}
         />
       </div>
 
       <GenerateButton
         settings={prompt.trim() ? settings : null}
         estimate={toCredits(duration * model.gpuSecondsPerSecond(resolution, audio))}
+        untimed={UNTIMED_RESOLUTIONS.includes(resolution)}
         onStarted={() => router.push("/video/history")}
       />
     </Rail>

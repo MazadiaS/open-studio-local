@@ -20,6 +20,8 @@ type Option<T> = {
   label: string
   description?: string
   price?: Price
+  /** Shown but not pickable (e.g. a model that is not installed). */
+  disabled?: boolean
 }
 
 type OptionSelectProps<T extends string | number> = {
@@ -82,6 +84,7 @@ export function OptionSelect<T extends string | number>({
             <SelectItem
               key={option.value}
               value={option.value}
+              disabled={option.disabled}
               className={cn(rich && "py-2.5")}
             >
               {rich ? (

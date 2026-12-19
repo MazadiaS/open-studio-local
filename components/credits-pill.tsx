@@ -1,42 +1,17 @@
 "use client"
 
-import { useEffect, useState } from "react"
 import { CpuIcon } from "lucide-react"
 
 import { buttonVariants } from "@/components/ui/button"
+import { useGpuStatus } from "@/lib/local-gpu"
 import { cn } from "@/lib/utils"
-
-type GpuStatus = {
-  online: boolean
-  running: number
-  pending: number
-  ours: number
-}
 
 /**
  * Local edition of the credits pill: where the GPU stands. ComfyUI is shared
  * with other projects, so "busy" may be someone else's job.
  */
 export function CreditsPill() {
-  const [status, setStatus] = useState<GpuStatus | null>(null)
-
-  useEffect(() => {
-    let stopped = false
-    async function load() {
-      try {
-        const response = await fetch("/api/gpu")
-        if (!stopped && response.ok) setStatus(await response.json())
-      } catch {
-        // Offline; keep what is shown.
-      }
-    }
-    void load()
-    const timer = setInterval(load, 10_000)
-    return () => {
-      stopped = true
-      clearInterval(timer)
-    }
-  }, [])
+  const status = useGpuStatus()
 
   const label = !status
     ? "GPU"

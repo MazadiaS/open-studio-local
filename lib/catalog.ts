@@ -20,13 +20,32 @@ export function formatCredits(minutes: number) {
 
 // ---------------------------------------------------------------- video
 
-/** H3's two working sizes here: its 480p draft and its native 768p maximum. */
+/**
+ * H3's sizes here: its 480p draft, its native 768p maximum, and 1080p made in
+ * two passes (a half-size clip, H3's latent upscaler, a short refine at full
+ * size, then a crop from 1920x1088 to 1920x1080).
+ */
 export const RESOLUTIONS = {
   "480p": "864x480",
   "768p": "1344x768",
+  "1080p": "1920x1088",
 } as const
 
 export type Resolution = keyof typeof RESOLUTIONS
+
+/** What the pickers call each size. */
+export const RESOLUTION_LABELS: Record<Resolution, string> = {
+  "480p": "480p",
+  "768p": "768p",
+  "1080p": "1080p (two-pass)",
+}
+
+/** Sizes made through the latent upscaler, which must be installed for them. */
+export const TWO_PASS_RESOLUTIONS: readonly Resolution[] = ["1080p"]
+
+export function isTwoPass(resolution: Resolution) {
+  return TWO_PASS_RESOLUTIONS.includes(resolution)
+}
 
 export const ASPECT_RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"] as const
 export type AspectRatio = (typeof ASPECT_RATIOS)[number]
@@ -42,7 +61,30 @@ export function dimensions(resolution: Resolution, aspectRatio: AspectRatio) {
   const [w, h] = aspectRatio.split(":").map(Number)
   const ratio = w / h
   const snap = (value: number) => Math.max(256, Math.round(value / 32) * 32)
+  if (isTwoPass(resolution)) {
+    // Twice the half-size pass, so both passes sit on the 32-pixel grid.
+    const quarter = pixels / 4
+    return {
+      width: 2 * snap(Math.sqrt(quarter * ratio)),
+      height: 2 * snap(Math.sqrt(quarter / ratio)),
+    }
+  }
   return { width: snap(Math.sqrt(pixels * ratio)), height: snap(Math.sqrt(pixels / ratio)) }
+}
+
+/**
+ * The two-pass plan for a size: H3 runs at `first`, the latent upscaler takes
+ * it to `full`, and the clip is cropped to `output` (1920x1080 or 1080x1920
+ * for 16:9 and 9:16; other ratios keep the full size).
+ */
+export function twoPassSizes(resolution: Resolution, aspectRatio: AspectRatio) {
+  const full = dimensions(resolution, aspectRatio)
+  const fit = (side: number) => (side === 1088 ? 1080 : side)
+  return {
+    first: { width: full.width / 2, height: full.height / 2 },
+    full,
+    output: { width: fit(full.width), height: fit(full.height) },
+  }
 }
 
 export type VideoModel = {
@@ -62,6 +104,9 @@ export type VideoModel = {
   gpuSecondsPerSecond: (resolution: Resolution, audio: boolean) => number
 }
 
+/** Sizes whose GPU time is a budget, not a measurement on this PC. */
+export const UNTIMED_RESOLUTIONS: readonly Resolution[] = ["1080p"]
+
 export const VIDEO_MODELS: readonly VideoModel[] = [
   {
     id: "local/minimax-h3",
@@ -70,11 +115,13 @@ export const VIDEO_MODELS: readonly VideoModel[] = [
     description: "Video with native sound, 8-step turbo, on this PC",
     durations: [3, 5],
     aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
-    resolutions: ["480p", "768p"],
+    resolutions: ["480p", "768p", "1080p"],
     frames: "start-and-end",
     adaptiveRatio: false,
     // Measured: 864x480 5 s 245-330 s, 1344x768 5 s 917 s (2026-12-19).
-    gpuSecondsPerSecond: (resolution) => ({ "480p": 60, "768p": 185 })[resolution],
+    // 1080p is NOT measured yet: 1440 s/s is the 2-hours-per-5-s budget, shown
+    // as "up to" (see UNTIMED_RESOLUTIONS) until a real run replaces it.
+    gpuSecondsPerSecond: (resolution) => ({ "480p": 60, "768p": 185, "1080p": 1440 })[resolution],
   },
 ]
 

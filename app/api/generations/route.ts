@@ -1,3 +1,4 @@
+import { isTwoPass, RESOLUTION_LABELS } from "@/lib/catalog"
 import { getDb, schema } from "@/lib/db"
 import {
   GENERATION_KINDS,
@@ -6,6 +7,7 @@ import {
   type GenerationKind,
 } from "@/lib/generation"
 import { listJobs, toJob } from "@/lib/generations"
+import { LATENT_UPSCALER, latentUpscaler } from "@/lib/local/quality"
 import { LOCAL_KINDS, wakeWorker } from "@/lib/local/worker"
 import { requireMember } from "@/lib/server/session"
 import { uploadPrefix } from "@/lib/storage"
@@ -53,6 +55,17 @@ export async function POST(request: Request) {
       {
         error: `${MISSING_MODEL[settings.kind] ?? "This needs a model"} that is not installed on this PC yet.`,
         code: "model_not_installed",
+      },
+      { status: 501 }
+    )
+  }
+
+  // 1080p goes through H3's latent upscaler, which must be in ComfyUI.
+  if ("resolution" in settings && isTwoPass(settings.resolution) && !(await latentUpscaler())) {
+    return Response.json(
+      {
+        error: `${RESOLUTION_LABELS[settings.resolution]} needs the H3 latent upscaler (${LATENT_UPSCALER}), which is not installed in ComfyUI yet.`,
+        code: "upscaler_not_installed",
       },
       { status: 501 }
     )

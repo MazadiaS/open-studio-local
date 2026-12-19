@@ -19,6 +19,7 @@ import {
   EDIT_MAX_REFERENCES,
   EDIT_MODES,
   RESOLUTIONS,
+  isTwoPass,
   type EditMode,
   type Resolution,
 } from "@/lib/catalog"
@@ -26,7 +27,10 @@ import type { VideoEditSettings } from "@/lib/generation"
 import type { Upload } from "@/lib/upload"
 import { cn } from "@/lib/utils"
 
-const resolutions = Object.keys(RESOLUTIONS) as Resolution[]
+// 1080p two-pass is for generated clips only.
+const resolutions = (Object.keys(RESOLUTIONS) as Resolution[]).filter(
+  (resolution) => !isTwoPass(resolution)
+)
 
 function checkClip(duration: number | undefined) {
   if (duration === undefined || !Number.isFinite(duration)) {

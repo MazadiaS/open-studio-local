@@ -16,6 +16,7 @@ import {
 
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
+import { ResolutionSelect } from "@/components/studio/resolution-select"
 import {
   Composer,
   ComposerPrompt,
@@ -32,7 +33,12 @@ import {
 } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { Toggle } from "@/components/ui/toggle"
-import { CINEMA_MODEL, type AspectRatio, type Resolution } from "@/lib/catalog"
+import {
+  CINEMA_MODEL,
+  UNTIMED_RESOLUTIONS,
+  type AspectRatio,
+  type Resolution,
+} from "@/lib/catalog"
 import { creditCost, type CinemaSettings } from "@/lib/generation"
 import { pickedGenre } from "@/lib/studio-draft"
 import {
@@ -419,11 +425,10 @@ export function CinemaStudio() {
                 options={CINEMA_MODEL.aspectRatios.map((value) => ({ value, label: value }))}
                 className={pillSelectClass}
               />
-              <OptionSelect
-                label="Resolution"
+              <ResolutionSelect
                 value={resolution}
                 onValueChange={setResolution}
-                options={CINEMA_MODEL.resolutions.map((value) => ({ value, label: value }))}
+                resolutions={CINEMA_MODEL.resolutions}
                 className={pillSelectClass}
               />
               <OptionSelect
@@ -457,6 +462,7 @@ export function CinemaStudio() {
             // or the shot would be generated, and charged, without it.
             settings={prompt.trim() && !uploadingFrame ? settings : null}
             estimate={creditCost(settings)}
+            untimed={UNTIMED_RESOLUTIONS.includes(resolution)}
             onStarted={() => setPrompt("")}
           />
         </Composer>

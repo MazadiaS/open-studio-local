@@ -6,6 +6,7 @@ import { CheckIcon, SparkleIcon } from "lucide-react"
 
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
+import { ResolutionSelect } from "@/components/studio/resolution-select"
 import { UploadSlot } from "@/components/studio/upload-slot"
 import { Composer, ComposerPrompt, pillSelectClass } from "@/components/studios/composer"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -16,6 +17,7 @@ import {
   toCredits,
   type AspectRatio,
   type Resolution,
+  UNTIMED_RESOLUTIONS,
 } from "@/lib/catalog"
 import type { LipsyncSettings } from "@/lib/generation"
 import {
@@ -165,11 +167,10 @@ export function LipsyncStudio() {
                 className={pillSelectClass}
               />
             )}
-            <OptionSelect
-              label="Resolution"
+            <ResolutionSelect
               value={resolution}
               onValueChange={setResolution}
-              options={model.resolutions.map((value) => ({ value, label: value }))}
+              resolutions={model.resolutions}
               className={pillSelectClass}
             />
             <OptionSelect
@@ -189,6 +190,7 @@ export function LipsyncStudio() {
           tall
           settings={settings}
           estimate={toCredits(duration * model.gpuSecondsPerSecond(resolution, true))}
+          untimed={UNTIMED_RESOLUTIONS.includes(resolution)}
           onStarted={() => {
             setScript("")
             router.push("/studios/lipsync/generations")

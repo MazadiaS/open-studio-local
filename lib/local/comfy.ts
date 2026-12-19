@@ -38,19 +38,40 @@ export type H3Request = {
   lastFrame?: string
   /** Optional post steps, only when their models are installed. */
   interpolate?: { model: string; multiplier: number }
+  /**
+   * Two-pass: `width`x`height` is the first (half-size) pass; the latent
+   * upscaler takes it to `full`, a short refine runs there, and the frames are
+   * center-cropped to `output`.
+   */
+  upscale?: {
+    model: string
+    full: { width: number; height: number }
+    output: { width: number; height: number }
+  }
   /** File name prefix inside ComfyUI's output folder. */
   name: string
 }
 
-type Graph = Record<string, { class_type: string; inputs: Record<string, unknown> }>
+type Graph = Record<
+  string,
+  { class_type: string; inputs: Record<string, unknown>; _meta?: { title: string } }
+>
+
+/**
+ * The 1080p two-pass graph follows ~/open-studio-local/hd1080/hd1080.py (the
+ * coordinator's working builder): refine 3 steps from sigma 0.9035 with euler,
+ * as in the upscaler author's example workflow (LBH-123-AI/Minimax_h3_latent_Upscaler).
+ */
+export const REFINE_SIGMAS = "0.9035, 0.6316, 0.3158, 0.0"
+export const REFINE_SAMPLER = "euler"
 
 /** The API-format graph for one H3 clip. */
 export function buildH3Graph(request: H3Request): Graph {
   const graph: Graph = {}
   let next = 1
-  const node = (class_type: string, inputs: Record<string, unknown>) => {
+  const node = (class_type: string, inputs: Record<string, unknown>, title?: string) => {
     const id = String(next++)
-    graph[id] = { class_type, inputs }
+    graph[id] = { class_type, inputs, ...(title && { _meta: { title } }) }
     return id
   }
 
@@ -69,25 +90,29 @@ export function buildH3Graph(request: H3Request): Graph {
   const audioVae = node("VAELoader", { vae_name: H3_FILES.audioVae })
 
   // Pinned frames are cropped to the clip's shape first.
-  const frame = (image: string) =>
+  const frame = (image: string, size: { width: number; height: number }) =>
     node("ImageScale", {
       image: [node("LoadImage", { image }), 0],
       upscale_method: "lanczos",
-      width: request.width,
-      height: request.height,
+      width: size.width,
+      height: size.height,
       crop: "center",
     })
 
-  const conditioning = node("MiniMaxH3ImageToVideo", {
-    clip: [clip, 0],
-    vae: [vae, 0],
-    prompt: request.prompt,
-    width: request.width,
-    height: request.height,
-    length: frameCount(request.seconds),
-    ...(request.firstFrame && { first_frame: [frame(request.firstFrame), 0] }),
-    ...(request.lastFrame && { last_frame: [frame(request.lastFrame), 0] }),
-  })
+  // The prompt (and pinned frames) for H3 at one size.
+  const conditionAt = (size: { width: number; height: number }) =>
+    node("MiniMaxH3ImageToVideo", {
+      clip: [clip, 0],
+      vae: [vae, 0],
+      prompt: request.prompt,
+      width: size.width,
+      height: size.height,
+      length: frameCount(request.seconds),
+      ...(request.firstFrame && { first_frame: [frame(request.firstFrame, size), 0] }),
+      ...(request.lastFrame && { last_frame: [frame(request.lastFrame, size), 0] }),
+    })
+
+  const conditioning = conditionAt({ width: request.width, height: request.height })
 
   const guider = node("BasicGuider", { model: [model, 0], conditioning: [conditioning, 0] })
   const sampler = node("KSamplerSelect", { sampler_name: "res_multistep" })
@@ -98,15 +123,70 @@ export function buildH3Graph(request: H3Request): Graph {
     denoise: 1.0,
   })
   const noise = node("RandomNoise", { noise_seed: request.seed })
-  const sampled = node("SamplerCustomAdvanced", {
-    noise: [noise, 0],
-    guider: [guider, 0],
-    sampler: [sampler, 0],
-    sigmas: [sigmas, 0],
-    latent_image: [conditioning, 1],
-  })
+  const sampled = node(
+    "SamplerCustomAdvanced",
+    {
+      noise: [noise, 0],
+      guider: [guider, 0],
+      sampler: [sampler, 0],
+      sigmas: [sigmas, 0],
+      latent_image: [conditioning, 1],
+    },
+    "Generating"
+  )
 
-  let images = node("VAEDecode", { samples: [sampled, 0], vae: [vae, 0] })
+  let images: string
+  // Where the sound comes from: the refined latent in two-pass, else the clip's.
+  let audioLatent: [string, number] = [sampled, 0]
+  if (request.upscale) {
+    const { full, output } = request.upscale
+    // H3's latent upscaler resizes the video part; the audio passes through.
+    const upscaled = node(
+      "MiniMaxH3LatentUpscaleWithModel",
+      {
+        model: [node("LatentUpscaleModelLoader", { model_name: request.upscale.model }), 0],
+        samples: [sampled, 0],
+        width: full.width,
+        height: full.height,
+      },
+      "Upscaling"
+    )
+    // Short refine at full size, conditioned at that size (pinned frames too).
+    const refined = node(
+      "SamplerCustomAdvanced",
+      {
+        noise: [node("RandomNoise", { noise_seed: request.seed + 1 }), 0],
+        guider: [node("BasicGuider", { model: [model, 0], conditioning: [conditionAt(full), 0] }), 0],
+        sampler: [node("KSamplerSelect", { sampler_name: REFINE_SAMPLER }), 0],
+        sigmas: [node("ManualSigmas", { sigmas: REFINE_SIGMAS }), 0],
+        latent_image: [upscaled, 0],
+      },
+      "Refining at full size"
+    )
+    // The refined latent holds video and sound; the tiled decode (which keeps
+    // 1920x1088 inside 12 GB of VRAM) takes the video part only.
+    const parts = node("LTXVSeparateAVLatent", { av_latent: [refined, 0] })
+    audioLatent = [parts, 1]
+    images = node("VAEDecodeTiled", {
+      samples: [parts, 0],
+      vae: [vae, 0],
+      tile_size: 512,
+      overlap: 64,
+      temporal_size: 64,
+      temporal_overlap: 8,
+    })
+    if (output.width !== full.width || output.height !== full.height) {
+      images = node("ImageScale", {
+        image: [images, 0],
+        upscale_method: "lanczos",
+        width: output.width,
+        height: output.height,
+        crop: "center",
+      })
+    }
+  } else {
+    images = node("VAEDecode", { samples: [sampled, 0], vae: [vae, 0] })
+  }
   let fps = 24
   if (request.interpolate) {
     images = node("FrameInterpolate", {
@@ -124,7 +204,7 @@ export function buildH3Graph(request: H3Request): Graph {
     images: [images, 0],
     fps,
     ...(request.audio && {
-      audio: [node("VAEDecodeAudio", { samples: [sampled, 0], vae: [audioVae, 0] }), 0],
+      audio: [node("VAEDecodeAudio", { samples: audioLatent, vae: [audioVae, 0] }), 0],
     }),
   })
   node("SaveVideo", {

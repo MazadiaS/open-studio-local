@@ -1,6 +1,13 @@
 import { asc, eq } from "drizzle-orm"
 
-import { dimensions } from "@/lib/catalog"
+import {
+  dimensions,
+  isTwoPass,
+  RESOLUTION_LABELS,
+  twoPassSizes,
+  type AspectRatio,
+  type Resolution,
+} from "@/lib/catalog"
 import { getDb, schema } from "@/lib/db"
 import type { GenerationRow } from "@/lib/db/schema"
 import { completeGeneration, failGeneration } from "@/lib/generations"
@@ -17,7 +24,7 @@ import {
 } from "@/lib/local/comfy"
 import { log } from "@/lib/local/log"
 import { cinemaPrompt, lipsyncPrompt, marketingPrompt, videoPrompt } from "@/lib/local/prompts"
-import { interpolationStep } from "@/lib/local/quality"
+import { interpolationStep, LATENT_UPSCALER, latentUpscaler } from "@/lib/local/quality"
 import { clearStep, setStep } from "@/lib/local/steps"
 import { listObjects, readObject, deleteObject, UPLOADS_ROOT, UPLOAD_TTL_MS } from "@/lib/storage"
 
@@ -38,6 +45,8 @@ const IDLE_POLL_MS = 3000
 const STATUS_POLL_MS = 3000
 /** Wall-clock limit on one clip, waiting for other people's jobs included. */
 const JOB_TIMEOUT_MS = 90 * 60 * 1000
+/** 1080p two-pass may take up to ~2 hours on the 3060 by itself. */
+const TWO_PASS_TIMEOUT_MS = 4 * 60 * 60 * 1000
 const SWEEP_EVERY_MS = 60 * 60 * 1000
 /** Unload ComfyUI's models after our last job so other projects get the RAM back. */
 const FREE_AFTER_JOB = process.env.OPENSTUDIO_FREE_AFTER_JOB !== "0"
@@ -53,6 +62,9 @@ const NODE_STEPS: Record<string, string> = {
   MiniMaxH3ImageToVideo: "Reading the prompt",
   SamplerCustomAdvanced: "Generating",
   VAEDecode: "Decoding the video",
+  VAEDecodeTiled: "Decoding the video",
+  LatentUpscaleModelLoader: "Loading the upscaler",
+  LTXVSeparateAVLatent: "Decoding the video",
   VAEDecodeAudio: "Decoding the sound",
   FrameInterpolate: "Smoothing motion",
   CreateVideo: "Saving",
@@ -65,18 +77,26 @@ class Worker {
   private wakeUp?: () => void
   private lastSweep = 0
   /** Our prompt id → its graph, so websocket node ids can be named. */
-  private running?: { promptId: string; generationId: string; graph: ReturnType<typeof buildH3Graph> }
+  private running?: {
+    promptId: string
+    generationId: string
+    graph: ReturnType<typeof buildH3Graph>
+    /** The titled stage that is sampling ("Generating", "Refining at full size"). */
+    phase?: string
+  }
 
   start() {
     watchProgress(CLIENT_ID, (event) => {
       const job = this.running
       if (!job || (event.promptId && event.promptId !== job.promptId)) return
       if (event.node) {
-        const step = NODE_STEPS[job.graph[event.node]?.class_type ?? ""]
+        const entry = job.graph[event.node]
+        if (entry?._meta?.title) job.phase = entry._meta.title
+        const step = entry?._meta?.title ?? NODE_STEPS[entry?.class_type ?? ""]
         if (step) setStep(job.generationId, step)
       }
       if (event.value !== undefined && event.max) {
-        setStep(job.generationId, `Generating · step ${event.value}/${event.max}`)
+        setStep(job.generationId, `${job.phase ?? "Generating"} · step ${event.value}/${event.max}`)
       }
     })
     void this.loop()
@@ -151,12 +171,19 @@ class Worker {
           promptId,
           kind: row.kind,
           size: `${request.width}x${request.height}`,
+          ...(request.upscale && {
+            twoPass: `${request.upscale.full.width}x${request.upscale.full.height} → ${request.upscale.output.width}x${request.upscale.output.height}`,
+          }),
           seconds: request.seconds,
         })
       }
       this.running = { promptId, generationId: row.id, graph }
 
-      const files = await this.waitFor(row.id, promptId)
+      const files = await this.waitFor(
+        row.id,
+        promptId,
+        request.upscale ? TWO_PASS_TIMEOUT_MS : JOB_TIMEOUT_MS
+      )
       setStep(row.id, "Saving")
       const video = files.find((file) => file.filename.endsWith(".mp4")) ?? files[0]
       if (!video) throw new Error("ComfyUI finished without a video file.")
@@ -184,8 +211,8 @@ class Worker {
   }
 
   /** Follows our prompt until ComfyUI has the result. */
-  private async waitFor(generationId: string, promptId: string) {
-    const deadline = Date.now() + JOB_TIMEOUT_MS
+  private async waitFor(generationId: string, promptId: string, timeoutMs: number) {
+    const deadline = Date.now() + timeoutMs
     while (Date.now() < deadline) {
       const state = await promptState(promptId).catch((error) => {
         log.warn("ComfyUI status check failed", { error })
@@ -238,6 +265,22 @@ async function frameFor(key: string) {
   return uploadImage(await readObject(key), key.split("/").pop()!, type)
 }
 
+/** The clip size; for 1080p, the half-size pass plus the upscale plan. */
+async function sizeFor(
+  resolution: Resolution,
+  aspectRatio: AspectRatio
+): Promise<Pick<H3Request, "width" | "height" | "upscale">> {
+  if (!isTwoPass(resolution)) return dimensions(resolution, aspectRatio)
+  const model = await latentUpscaler()
+  if (!model) {
+    throw new Error(
+      `${RESOLUTION_LABELS[resolution]} needs the H3 latent upscaler (${LATENT_UPSCALER} in ComfyUI's models/latent_upscale_models/), which is not installed.`
+    )
+  }
+  const { first, full, output } = twoPassSizes(resolution, aspectRatio)
+  return { ...first, upscale: { model, full, output } }
+}
+
 /** Turns a generation's settings into one H3 clip request. */
 async function buildRequest(row: GenerationRow): Promise<H3Request> {
   const settings = row.settings
@@ -249,7 +292,7 @@ async function buildRequest(row: GenerationRow): Promise<H3Request> {
       if (settings.enhance) log.info("Enhance is on but there is no local LLM; using the prompt as written")
       return {
         ...base,
-        ...dimensions(settings.resolution, settings.aspectRatio),
+        ...(await sizeFor(settings.resolution, settings.aspectRatio)),
         prompt: videoPrompt(settings),
         seconds: settings.duration,
         audio: settings.audio,
@@ -260,7 +303,7 @@ async function buildRequest(row: GenerationRow): Promise<H3Request> {
     case "cinema":
       return {
         ...base,
-        ...dimensions(settings.resolution, settings.aspectRatio),
+        ...(await sizeFor(settings.resolution, settings.aspectRatio)),
         prompt: cinemaPrompt(settings),
         seconds: settings.duration,
         audio: settings.audio,
@@ -269,7 +312,7 @@ async function buildRequest(row: GenerationRow): Promise<H3Request> {
     case "lipsync":
       return {
         ...base,
-        ...dimensions(settings.resolution, settings.aspectRatio),
+        ...(await sizeFor(settings.resolution, settings.aspectRatio)),
         prompt: lipsyncPrompt(settings),
         seconds: settings.duration,
         audio: true,
@@ -278,7 +321,7 @@ async function buildRequest(row: GenerationRow): Promise<H3Request> {
     case "marketing":
       return {
         ...base,
-        ...dimensions(settings.resolution, settings.aspectRatio),
+        ...(await sizeFor(settings.resolution, settings.aspectRatio)),
         prompt: marketingPrompt(settings),
         seconds: settings.duration,
         audio: true,

@@ -7,6 +7,7 @@ import { CheckIcon, SparkleIcon } from "lucide-react"
 
 import { GenerateButton } from "@/components/studio/generate-button"
 import { OptionSelect } from "@/components/studio/option-select"
+import { ResolutionSelect } from "@/components/studio/resolution-select"
 import { UploadSlot } from "@/components/studio/upload-slot"
 import {
   Composer,
@@ -20,6 +21,7 @@ import {
   toCredits,
   type AspectRatio,
   type Resolution,
+  UNTIMED_RESOLUTIONS,
 } from "@/lib/catalog"
 import type { MarketingSettings } from "@/lib/generation"
 import { pickedFormat } from "@/lib/studio-draft"
@@ -115,14 +117,10 @@ export function MarketingStudio() {
               }))}
               className={pillSelectClass}
             />
-            <OptionSelect
-              label="Resolution"
+            <ResolutionSelect
               value={resolution}
               onValueChange={setResolution}
-              options={MARKETING_MODEL.resolutions.map((value) => ({
-                value,
-                label: value,
-              }))}
+              resolutions={MARKETING_MODEL.resolutions}
               className={pillSelectClass}
             />
             <OptionSelect
@@ -176,6 +174,7 @@ export function MarketingStudio() {
         <GenerateButton
           tall
           settings={settings}
+          untimed={UNTIMED_RESOLUTIONS.includes(resolution)}
           estimate={toCredits(
             duration * MARKETING_MODEL.gpuSecondsPerSecond(resolution, true) + 0.01,
           )}
