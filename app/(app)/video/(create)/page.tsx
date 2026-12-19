@@ -4,7 +4,6 @@ import { PlayIcon } from "lucide-react"
 
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { PanelHeader, PanelTabs } from "@/components/video/panel"
-import { VIDEO_MODELS } from "@/lib/catalog"
 
 export const metadata: Metadata = { title: "Create video" }
 
@@ -41,7 +40,7 @@ export default function CreateVideoPage() {
               Make videos in one click
             </h1>
             <p className="text-sm/5 text-muted-foreground">
-              Camera presets for every move, {VIDEO_MODELS.length} video models,
+              Camera presets for every move, MiniMax H3 on this PC&apos;s GPU,
               and start and end frames when you need control.
             </p>
           </div>
