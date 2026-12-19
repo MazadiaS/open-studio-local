@@ -7,7 +7,8 @@ import path from "node:path"
  * `python -I -m osl_remake <command> ...`. The helper prints
  * `@@progress {"step": ...}` while it works and `@@result {...}` (or
  * `@@error {...}`) at the end. It lowers its own CPU priority and makes itself
- * the first thing the kernel kills if RAM runs out, never the shared ComfyUI.
+ * the kernel's first pick if RAM runs out (oom_score_adj 1000), which alone
+ * does not save ComfyUI from a global OOM.
  *
  * It also runs inside its own memory cap (a transient systemd user scope,
  * MemoryMax + MemorySwapMax=0), so a helper that grows is killed alone instead
