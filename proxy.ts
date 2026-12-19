@@ -17,7 +17,10 @@ export default function proxy(request: NextRequest) {
     return new Response("Length required.", { status: 411 })
   }
 
-  const upload = request.nextUrl.pathname === "/api/uploads"
+  const path = request.nextUrl.pathname
+  // Reference uploads, and Scene Remake's source clip and character pictures.
+  const upload =
+    path === "/api/uploads" || /^\/api\/remakes\/[0-9a-f-]{36}\/(source|refs)$/.test(path)
   const length = Number(request.headers.get("content-length") ?? 0)
   if (!(length <= (upload ? UPLOAD_BODY_LIMIT : BODY_LIMIT))) {
     return new Response("Request body too large.", { status: 413 })

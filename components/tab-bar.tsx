@@ -2,6 +2,7 @@ import {
   AudioLinesIcon,
   ClapperboardIcon,
   CompassIcon,
+  FilmIcon,
   ImageIcon,
   VideoIcon,
   type LucideIcon,
@@ -15,6 +16,7 @@ const tabs: { href: string; label: string; icon: LucideIcon; exact?: boolean }[]
   { href: "/image", label: "Image", icon: ImageIcon },
   { href: "/audio", label: "Audio", icon: AudioLinesIcon },
   { href: "/studios", label: "Studios", icon: ClapperboardIcon },
+  { href: "/remake", label: "Remake", icon: FilmIcon },
 ]
 
 /** The main navigation on phones, where the top bar has no room for it. */

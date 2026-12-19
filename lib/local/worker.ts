@@ -28,6 +28,7 @@ import {
 } from "@/lib/local/comfy"
 import { copyToInput, inputPath, outputPath, removeComfyFiles } from "@/lib/local/comfy-files"
 import { exportTwoPass, LOUDNORM, normalizeLoudness } from "@/lib/local/export"
+import { gpuHolder, withGpu } from "@/lib/local/gpu-lock"
 import { log } from "@/lib/local/log"
 import { cinemaPrompt, lipsyncPrompt, marketingPrompt, videoPrompt } from "@/lib/local/prompts"
 import { interpolationStep, LATENT_UPSCALER, latentUpscaler } from "@/lib/local/quality"
@@ -163,7 +164,10 @@ class Worker {
       .limit(1)
     if (!row) return
 
-    await this.run(row)
+    // Scene Remake may hold the GPU (its Qwen keyframe editor and H3 must not be loaded together).
+    const holder = gpuHolder()
+    if (holder && holder.who !== "generation") setStep(row.id, `Waiting for Scene Remake (${holder.who.replace("remake: ", "")})`)
+    await withGpu("generation", () => this.run(row))
 
     if (FREE_AFTER_JOB && !(await hasPending())) {
       const freed = await freeIfIdle().catch(() => false)

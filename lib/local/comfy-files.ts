@@ -46,6 +46,13 @@ export function inputPath(name: string) {
   return path.join(COMFY_DIR, "input", checkName(name))
 }
 
+/** Where an uploaded file sits in ComfyUI's input folder ("openstudio/<name>", as `uploadImage` returns it). */
+export function uploadedPath(name: string) {
+  const [folder, file, ...rest] = name.split("/")
+  if (!file || rest.length || !SAFE_SUBFOLDER.test(folder)) throw new Error(`Unexpected ComfyUI upload name: ${name}`)
+  return path.join(COMFY_DIR, "input", folder, checkName(file))
+}
+
 /** Copies a saved latent into the input root under `name`. */
 export async function copyToInput(file: OutputFile, name: string) {
   await asComfyUser("cp", ["--", outputPath(file), inputPath(name)])
