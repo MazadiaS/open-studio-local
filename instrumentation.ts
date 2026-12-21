@@ -1,7 +1,8 @@
 /**
  * Runs once when the server starts, before it takes requests: applies the
  * database migrations and starts the generation worker (the local stand-in
- * for upstream's Trigger.dev tasks) and the Scene Remake worker.
+ * for upstream's Trigger.dev tasks), the Scene Remake worker and the Recast
+ * worker.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return
@@ -14,5 +15,7 @@ export async function register() {
     startWorker()
     const { startRemakeWorker } = await import("@/lib/remake/worker")
     startRemakeWorker()
+    const { startRecastWorker } = await import("@/lib/recast/worker")
+    startRecastWorker()
   }
 }

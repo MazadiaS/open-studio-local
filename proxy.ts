@@ -18,9 +18,11 @@ export default function proxy(request: NextRequest) {
   }
 
   const path = request.nextUrl.pathname
-  // Reference uploads, and Scene Remake's source clip and character pictures.
+  // Reference uploads, Scene Remake's source clip and character pictures, Recast's pictures.
   const upload =
-    path === "/api/uploads" || /^\/api\/remakes\/[0-9a-f-]{36}\/(source|refs)$/.test(path)
+    path === "/api/uploads" ||
+    /^\/api\/remakes\/[0-9a-f-]{36}\/(source|refs)$/.test(path) ||
+    /^\/api\/recasts\/[0-9a-f-]{36}\/(refs|keyframe)$/.test(path)
   const length = Number(request.headers.get("content-length") ?? 0)
   if (!(length <= (upload ? UPLOAD_BODY_LIMIT : BODY_LIMIT))) {
     return new Response("Request body too large.", { status: 413 })
@@ -29,5 +31,8 @@ export default function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/(api|trpc)(.*)"],
+  // Every API route except Recast's source upload: clips up to 300 MB are
+  // streamed to disk by that route (which checks the size itself) instead of
+  // being buffered in memory here first.
+  matcher: ["/api/((?!recasts/[^/]+/source$).*)", "/trpc(.*)"],
 }

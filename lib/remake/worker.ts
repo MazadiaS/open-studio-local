@@ -966,6 +966,21 @@ export function taskStep(taskId: string) {
   return getStep(taskId)
 }
 
+/**
+ * Does Scene Remake have work queued or running that uses the :8190 ComfyUI
+ * (keyframes, or renders with motion transfer)? Recast asks before it stops
+ * that server, so the two do not stop it under each other.
+ */
+export async function remakeNeedsSecondServer() {
+  for (const project of await listProjects()) {
+    for (const task of project.tasks) {
+      if (task.status !== "queued" && task.status !== "running") continue
+      if (task.action === "keyframe" || (task.action === "render" && project.engine === "motion")) return true
+    }
+  }
+  return false
+}
+
 /** How many queued/running tasks of all projects are ahead of this project's first one. */
 export async function queuePosition(projectId: string) {
   const all: { projectId: string; task: Task }[] = []
