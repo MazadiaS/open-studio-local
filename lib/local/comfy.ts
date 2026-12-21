@@ -68,7 +68,7 @@ export type Graph = Record<
 >
 
 /**
- * The 1080p refine, as in ~/open-studio-local/hd1080/hd1080_split.py: 3 steps
+ * The 1080p refine (validated first with a standalone script): 3 steps
  * from sigma 0.9035 with euler, from the upscaler author's example workflow
  * (LBH-123-AI/Minimax_h3_latent_Upscaler).
  */
@@ -134,7 +134,7 @@ function firstPass(request: H3Request, node: Node) {
     })
 
   // With a sound guide, the positive conditioning carries it, in every pass at
-  // the same frame (as ~/reel-match-h3/h3_run.py); the latent is unchanged.
+  // the same frame (as in our standalone H3 runner); the latent is unchanged.
   const guided = (conditioning: string, latent: [string, number]): [string, number] =>
     guideAudio
       ? [
@@ -212,7 +212,7 @@ export function buildH3Graph(request: H3Request): Graph {
 }
 
 /**
- * One H3 clip decoded in the same job, the way ~/reel-match-h3/h3_run.py
+ * One H3 clip decoded in the same job, the way our standalone H3 runner
  * --draft-only does it (Scene Remake's "match source" size): first pass,
  * LTXVSeparateAVLatent, tiled video decode (512/64, 32-frame tiles), sound
  * decode, CreateVideo at 24 fps. With a first frame and a sound guide this is
@@ -252,7 +252,7 @@ export function buildH3DraftGraph(request: H3Request): Graph {
 }
 
 /**
- * 1080p, job A of two (port of ~/open-studio-local/hd1080/hd1080_split.py):
+ * 1080p, job A of two (port of a standalone script that was measured first):
  * half-size pass → H3 latent upscaler → 3-step refine at full size. Nothing is
  * decoded to pixels here: the video latent is saved as a .latent file and the
  * sound as FLAC, so the decode (job B) can run with only the VAE in memory —

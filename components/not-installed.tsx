@@ -13,7 +13,7 @@ export function NotInstalled({ feature, needs }: { feature: string; needs: strin
       <CircleAlertIcon className="mt-0.5 size-4 shrink-0 text-primary" />
       <p>
         <span className="font-semibold text-foreground">{feature} is not available on this PC yet.</span>{" "}
-        It needs {needs}. See MODELS.md in ~/open-studio-local for what to install.
+        It needs {needs}. See the README for what to install.
       </p>
     </div>
   )

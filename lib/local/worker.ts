@@ -227,7 +227,7 @@ class Worker {
   }
 
   /**
-   * 1080p, ported from ~/open-studio-local/hd1080/hd1080_split.py: job A
+   * 1080p, ported from a standalone script that was measured first: job A
    * generates and refines and saves the video latent (+ the sound as FLAC);
    * the latent is copied into ComfyUI's input folder; once the queue is empty
    * ComfyUI unloads everything (/free); job B decodes the latent with only the

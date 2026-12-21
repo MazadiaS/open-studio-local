@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process"
+import { homedir } from "node:os"
 import path from "node:path"
 import { promisify } from "node:util"
 
@@ -6,16 +7,16 @@ import type { OutputFile } from "@/lib/local/comfy"
 
 /**
  * The one place the app touches ComfyUI's folders directly, for the 1080p
- * split (as ~/open-studio-local/hd1080/hd1080_split.py does): LoadLatent only
+ * split: LoadLatent only
  * reads ComfyUI's input folder, so the saved .latent is copied there, and both
- * copies are removed afterwards. ComfyUI's folders belong to `reels`, so cp/rm
- * run as that user through `sudo -n` (never prompts). Names are checked and no
+ * copies are removed afterwards. When ComfyUI's folders belong to another user
+ * (OPENSTUDIO_COMFY_USER), cp/rm run as that user through `sudo -n` (never prompts). Names are checked and no
  * shell is involved.
  */
 
-const COMFY_DIR = process.env.COMFYUI_DIR ?? "/home/reels/ComfyUI"
-/** Who owns ComfyUI's folders; empty runs cp/rm as this user (tests). */
-const COMFY_USER = process.env.OPENSTUDIO_COMFY_USER ?? "reels"
+const COMFY_DIR = process.env.COMFYUI_DIR ?? path.join(homedir(), "ComfyUI")
+/** Who owns ComfyUI's folders; unset or empty runs cp/rm as this user. */
+const COMFY_USER = process.env.OPENSTUDIO_COMFY_USER ?? ""
 
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const SAFE_SUBFOLDER = /^([A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*)?$/

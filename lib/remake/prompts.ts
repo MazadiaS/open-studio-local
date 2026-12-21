@@ -9,7 +9,7 @@ import type { Character, Line, Remake, Shot } from "@/lib/remake/types"
  *   reference pictures);
  * - renderPrompt(): H3's structured prompt for the shot (subject_definitions /
  *   summary / detailed_description with timed <d> lines / overall_soundscape /
- *   non_diegetic_music), in the format of ~/reel-match-h3/prompts/shot*.txt;
+ *   non_diegetic_music), in the format of our tested H3 shot prompts;
  * - motionPrompt(): the short Wan2.2-Animate text for one replaced character
  *   (motion transfer: one pass per character).
  * All describe ONLY the characters marked as in the shot: H3 invents any
@@ -182,7 +182,7 @@ export function renderPrompt(
 
 /**
  * Wan2.2-Animate's text for one replaced character in one shot (motion
- * transfer). Short, like ~/reel-match-wan/run_wan_tests.sh: who they become,
+ * transfer). Short, like the prompts of our Wan tests: who they become,
  * the style, the place; the pose, face and timing come from the source clip.
  */
 export function motionPrompt(

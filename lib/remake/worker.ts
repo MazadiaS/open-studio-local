@@ -80,7 +80,7 @@ const FREE_SETTLE_MS = 10_000
  */
 const MIN_RAM_GB = Number(process.env.OPENSTUDIO_REMAKE_MIN_RAM_GB ?? 8)
 const FREE_AFTER_JOB = process.env.OPENSTUDIO_FREE_AFTER_JOB !== "0"
-/** As ~/reel-match-h3/h3_run.py; "default" leaves ComfyUI's own choice. */
+/** As in our standalone H3 runner; "default" leaves ComfyUI's own choice. */
 const H3_ATTENTION = process.env.OPENSTUDIO_H3_ATTENTION ?? "comfy kitchen attention"
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))

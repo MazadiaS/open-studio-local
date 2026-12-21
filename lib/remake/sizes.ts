@@ -34,7 +34,7 @@ const snap32 = (value: number) => Math.max(256, Math.round(value / 32) * 32)
 
 /**
  * "Match source": the picture area's shape with the short edge at 544 (H3's
- * draft size, as 1280x544 in ~/reel-match-h3), both sides on the 32-pixel
+ * draft size, as 1280x544 in our H3 tests), both sides on the 32-pixel
  * grid, never above H3's 1344x768 (a very wide picture gets a shorter edge).
  */
 export function matchSourceSize(crop: Pick<Crop, "w" | "h">) {

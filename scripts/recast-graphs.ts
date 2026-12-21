@@ -1,7 +1,7 @@
 /**
  * Prints Recast's ComfyUI graph (lib/recast/graphs.ts) for engines.py's
  * arguments, so it can be diffed against the graphs that ran on the GPU
- * (~/open-studio-local/swap/engines.py; its out/<tag>.json keep the graph under "graph").
+ * (the standalone engine test script; its out/<tag>.json keep the graph under "graph").
  *
  *   node --experimental-strip-types scripts/recast-graphs.ts <mask|swap|restyle|upscale> --video V --tag T [engines.py options]
  *   node --experimental-strip-types scripts/recast-graphs.ts --from-json out/<tag>.json      rebuild from a run's recorded args and compare

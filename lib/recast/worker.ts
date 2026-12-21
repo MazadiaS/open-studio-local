@@ -107,7 +107,7 @@ const WINDOW_TIMEOUT_MS = 60 * 60 * 1000
 const UPSCALE_TIMEOUT_MS = 60 * 60 * 1000
 /** An app restart picks a running task up again at most this often. */
 const MAX_RESTARTS = 2
-/** Grow the character mask for Wan2.2-Animate (tuned: 24; ~/reel-match/cloud/tune/TUNING.md). */
+/** Grow the character mask for Wan2.2-Animate (tuned value: 24). */
 const ANIMATE_EXPAND = 24
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))

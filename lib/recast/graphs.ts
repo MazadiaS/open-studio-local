@@ -2,7 +2,7 @@ import type { Graph } from "@/lib/local/comfy"
 
 /**
  * Recast's ComfyUI API graphs for the :8190 server: a node-for-node port of
- * ~/open-studio-local/swap/engines.py (modes mask, swap, restyle, upscale),
+ * the standalone engine test script (modes mask, swap, restyle, upscale),
  * the runner that validated them on the RTX 3060. Same node classes, same
  * inputs, nodes created in the same order (so the ids match), and the same
  * defaults. Keep the two in step: `scripts/recast-graphs.ts` prints these

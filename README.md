@@ -61,8 +61,8 @@ Settings (environment variables, all optional):
 |---|---|---|
 | `OPENSTUDIO_DATA` | `../data` | database, uploads, results, logs |
 | `COMFYUI_URL` | `http://127.0.0.1:8188` | the H3 ComfyUI |
-| `COMFYUI_DIR`, `OPENSTUDIO_COMFY_USER` | `/home/reels/ComfyUI`, `reels` | its folder and the user that owns it (H3 1080p copies latents there) |
-| `OPENSTUDIO_QWEN_URL`, `OPENSTUDIO_QWEN_DIR` | `http://127.0.0.1:8190`, `~/turtle-drive-v2/comfy` | the second ComfyUI the app starts for Qwen / VACE / SAM2 / SeedVR2 / Wan-Animate |
+| `COMFYUI_DIR`, `OPENSTUDIO_COMFY_USER` | `~/ComfyUI`, empty | its folder, and the user that owns it if not you (then `sudo -n -u` that user; H3 1080p copies latents there) |
+| `OPENSTUDIO_QWEN_URL`, `OPENSTUDIO_QWEN_DIR` | `http://127.0.0.1:8190`, `~/ComfyUI-wan` | the second ComfyUI the app starts for Qwen / VACE / SAM2 / SeedVR2 / Wan-Animate |
 | `OPENSTUDIO_FREE_AFTER_JOB` | `1` | unload ComfyUI's models after the last job so other programs get the RAM back |
 
 The app has no login: keep it on 127.0.0.1 and reach it from another machine through an SSH tunnel

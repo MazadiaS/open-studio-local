@@ -11,7 +11,7 @@ import { dataDir } from "@/lib/local/paths"
 
 /**
  * Qwen-Image-Edit-2511 for Scene Remake keyframes: a second ComfyUI
- * (~/turtle-drive-v2/comfy, GGUF Q4 + Lightning 4-step LoRA) on :8190 that is
+ * (OPENSTUDIO_QWEN_DIR, GGUF Q4 + Lightning 4-step LoRA) on :8190 that is
  * only running while keyframes are made. The same server runs Wan2.2-Animate
  * for motion transfer (lib/local/wan-animate.ts); startQwen/stopQwen manage
  * the server whatever graph it runs. Port of ~/turtle-snow/qwen_edit.py
@@ -25,7 +25,7 @@ import { dataDir } from "@/lib/local/paths"
  */
 
 export const QWEN_URL = process.env.OPENSTUDIO_QWEN_URL ?? "http://127.0.0.1:8190"
-export const QWEN_DIR = process.env.OPENSTUDIO_QWEN_DIR ?? path.join(homedir(), "turtle-drive-v2", "comfy")
+export const QWEN_DIR = process.env.OPENSTUDIO_QWEN_DIR ?? path.join(homedir(), "ComfyUI-wan")
 const QWEN_PORT = new URL(QWEN_URL).port || "80"
 /** Seconds to wait for the server to answer after it is started. */
 const START_TIMEOUT_MS = 180_000

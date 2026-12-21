@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises"
 import path from "node:path"
 
 /**
- * Runs the Scene Remake CPU helper (~/open-studio-local/remake, its own venv):
+ * Runs the Scene Remake CPU helper (OPENSTUDIO_REMAKE_DIR, default ../remake, its own venv):
  * `python -I -m osl_remake <command> ...`. The helper prints
  * `@@progress {"step": ...}` while it works and `@@result {...}` (or
  * `@@error {...}`) at the end. It lowers its own CPU priority and makes itself

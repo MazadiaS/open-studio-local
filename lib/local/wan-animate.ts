@@ -9,9 +9,9 @@ export { WAN_FPS, wanLength }
 
 /**
  * Wan2.2-Animate character replacement ("motion transfer") for Scene Remake:
- * port of the graph in ~/reel-match-wan/wan_animate.py (after Kijai's
+ * port of our standalone Wan-Animate runner's graph (after Kijai's
  * WanAnimate_native_example_01, GGUF loaders). It runs on the second ComfyUI
- * (~/turtle-drive-v2/comfy, :8190, the same server as the Qwen keyframe
+ * (OPENSTUDIO_QWEN_DIR, :8190, the same server as the Qwen keyframe
  * editor; started and stopped by lib/local/qwen.ts).
  *
  * The person the detector ranks first in each frame (YOLO top box) is tracked:
