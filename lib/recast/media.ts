@@ -181,12 +181,12 @@ export async function padClip(input: string, output: string, frames: number, len
   await cutFrames(input, output, 0, frames, length)
 }
 
-/** Windows joined: the first whole, each later one without its first `overlap` (kept) frames, cut to `total`. */
-export async function joinWindows(files: string[], output: string, overlap: number, total: number) {
+/** Windows joined: the first whole, each later one without its first `keeps[i]` (kept) frames, cut to `total`. */
+export async function joinWindows(files: string[], output: string, keeps: number[], total: number) {
   const inputs = files.flatMap((file) => ["-i", file])
   const chains = files.map(
     (_, index) =>
-      `[${index}:v]${index ? `trim=start_frame=${overlap},setpts=PTS-STARTPTS,` : ""}setsar=1,format=yuv420p[v${index}]`
+      `[${index}:v]${keeps[index] ? `trim=start_frame=${keeps[index]},setpts=PTS-STARTPTS,` : ""}setsar=1,format=yuv420p[v${index}]`
   )
   const filter = `${chains.join(";")};${files.map((_, index) => `[v${index}]`).join("")}concat=n=${files.length}:v=1:a=0,setpts=N/${WORK_FPS}/TB[out]`
   await ffmpeg([...inputs, "-filter_complex", filter, "-map", "[out]", "-frames:v", String(total), "-r", String(WORK_FPS), ...INTERMEDIATE, output])

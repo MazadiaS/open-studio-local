@@ -58,11 +58,11 @@ import {
 import {
   MAX_SECONDS,
   MIN_SECONDS,
-  OVERLAP,
   paddedLength,
   upscaleChunk,
   upscaleSize,
   WINDOW,
+  windowKeeps,
   windowStarts,
   workingSize,
 } from "@/lib/recast/sizes"
@@ -613,7 +613,7 @@ class RecastWorker {
                 height: work.height,
                 frames: WINDOW,
                 ...(window.prev
-                  ? { prev: projectFile(job.id, window.prev), prevFrames: WINDOW, overlap: OVERLAP }
+                  ? { prev: projectFile(job.id, window.prev), prevFrames: WINDOW, overlap: window.keep }
                   : image
                     ? { first: image }
                     : {}),
@@ -629,6 +629,7 @@ class RecastWorker {
             await removeFiles(job.id, [castSheet])
           }
           timings.pass1 = seconds(started)
+          await setRun(job.id, run.id, (r) => void (r.timings = { ...timings }))
         }
       } else {
         let input = "work.mp4"
@@ -639,6 +640,7 @@ class RecastWorker {
             const started = Date.now()
             await this.swapPass(job, run, pass, target, input, output, starts, work)
             timings[`pass${pass}`] = seconds(started)
+            await setRun(job.id, run.id, (r) => void (r.timings = { ...timings }))
           }
           input = output
         }
@@ -651,6 +653,7 @@ class RecastWorker {
           const started = Date.now()
           await this.upscale(job, run, final, upscaled, work)
           timings.upscale = seconds(started)
+          await setRun(job.id, run.id, (r) => void (r.timings = { ...timings }))
         }
         final = upscaled
       }
@@ -724,7 +727,7 @@ class RecastWorker {
             negative: window.index === 0 ? target.negative : undefined,
             expand: ANIMATE_EXPAND,
             continueVideo: window.prev ? projectFile(job.id, window.prev) : undefined,
-            overlap: OVERLAP,
+            overlap: window.keep,
             pasteBack: true,
           })
         })
@@ -745,7 +748,7 @@ class RecastWorker {
             frames: WINDOW,
             ref: refName,
             invert: target.kind === "location",
-            ...(window.prev ? { prev: projectFile(job.id, window.prev), prevFrames: WINDOW, overlap: OVERLAP } : {}),
+            ...(window.prev ? { prev: projectFile(job.id, window.prev), prevFrames: WINDOW, overlap: window.keep } : {}),
             prompt,
             seed: run.seed,
             prefix: `openstudio/${window.base}`,
@@ -774,10 +777,11 @@ class RecastWorker {
     starts: number[],
     frames: number,
     family: Family,
-    build: (window: { index: number; start: number; input: string; prev?: string; base: string }) => Promise<Graph | undefined>
+    build: (window: { index: number; start: number; keep: number; input: string; prev?: string; base: string }) => Promise<Graph | undefined>
   ) {
     const dir = `runs/${run.id}`
     const outputs: string[] = []
+    const keeps = windowKeeps(starts)
     const label = (k: number) => `${run.passes > 1 ? `Pass ${pass}/${run.passes} · ` : ""}window ${k + 1}/${starts.length}`
     for (const [index, start] of starts.entries()) {
       const out = `${dir}/pass${pass}_w${index + 1}.mp4`
@@ -796,7 +800,7 @@ class RecastWorker {
       }
       try {
         const base = `recast_${job.id.slice(0, 8)}_${run.id.slice(0, 8)}_p${pass}w${index + 1}`
-        const graph = await build({ index, start, input: windowInput, prev: index ? outputs[index - 1] : undefined, base })
+        const graph = await build({ index, start, keep: keeps[index], input: windowInput, prev: index ? outputs[index - 1] : undefined, base })
         if (!graph) {
           job.step(`${label(index)}: nothing to replace here; keeping the clip`)
           await copyFile(projectFile(job.id, windowInput), projectFile(job.id, out))
@@ -814,7 +818,7 @@ class RecastWorker {
       }
     }
     job.step(`${run.passes > 1 ? `Pass ${pass}/${run.passes}: ` : ""}joining ${starts.length} window${starts.length === 1 ? "" : "s"}`)
-    await joinWindows(outputs.map((file) => projectFile(job.id, file)), projectFile(job.id, output), OVERLAP, frames)
+    await joinWindows(outputs.map((file) => projectFile(job.id, file)), projectFile(job.id, output), keeps, frames)
   }
 
   /** SeedVR2 to 720p / 1080p, in parts of 81 (720p) or 41 (1080p) frames, each padded to Wan's 4k+1 grid, joined back. */

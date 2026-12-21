@@ -20,17 +20,30 @@ export function workingSize(width: number, height: number) {
   return { width: 480, height: 832 }
 }
 
-/** Window start frames for a clip of `frames`: 0, 76, 152, ... (the last one is padded to 81). */
+/**
+ * Window start frames for a clip of `frames`: 0, 76, 152, ...; the last one
+ * is moved back to end on the clip's last frame, so it keeps more of the
+ * window before it (see windowKeeps). Padding the last window with its frozen
+ * last frame instead made VACE draw a restyle's background as the edge map
+ * itself (2026-12-21: 20 real + 61 frozen frames). A clip of up to 81 frames
+ * is one window, padded to 81.
+ */
 export function windowStarts(frames: number) {
   const starts = [0]
   while (starts[starts.length - 1] + WINDOW < frames) starts.push(starts[starts.length - 1] + WINDOW - OVERLAP)
+  if (starts.length > 1) starts[starts.length - 1] = frames - WINDOW
   return starts
 }
 
-/** Frames the padded clip must have so the last window has 81. */
+/** Frames each window keeps from the one before (0 for the first): 5, and 5-80 for the last. */
+export function windowKeeps(starts: number[]) {
+  return starts.map((start, index) => (index ? starts[index - 1] + WINDOW - start : 0))
+}
+
+/** Frames the clip must have so every window has 81 (more than `frames` only for a one-window clip). */
 export function paddedLength(frames: number) {
   const starts = windowStarts(frames)
-  return starts[starts.length - 1] + WINDOW
+  return Math.max(frames, starts[starts.length - 1] + WINDOW)
 }
 
 /** Working-clip frames for a trim of `seconds` (what Prepare makes, before it is measured). */
