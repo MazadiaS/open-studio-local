@@ -286,6 +286,15 @@ class RecastWorker {
 
   /** Before each ComfyUI job: give way to H3 work on the shared ComfyUI, start :8190, free a different model family. */
   private async ready(job: Job, family: Family, label: string) {
+    await this.serverUp(job, label)
+    if (this.family !== family) {
+      if (await freeIfIdle(QWEN_URL).catch(() => false)) log.info("Freed the Recast ComfyUI's models", { next: family })
+      this.family = family
+    }
+  }
+
+  /** Gives way to H3 work on the shared ComfyUI and makes sure :8190 is up (uploads need it too). */
+  private async serverUp(job: Job, label: string) {
     await this.checkCancel(job)
     if ((await qwenUp()) && (await h3QueueLength()) > 0 && (await qwenOurs())) {
       job.step(`${label}: H3 jobs arrived on the shared ComfyUI; stopping the Recast ComfyUI until they finish`)
@@ -295,10 +304,6 @@ class RecastWorker {
     if (!(await qwenUp())) {
       await startQwen((text) => job.step(`${label}: ${text}`), Date.now() + START_TIMEOUT_MS, "the Recast ComfyUI")
       this.family = undefined
-    }
-    if (this.family !== family) {
-      if (await freeIfIdle(QWEN_URL).catch(() => false)) log.info("Freed the Recast ComfyUI's models", { next: family })
-      this.family = family
     }
   }
 
@@ -391,6 +396,8 @@ class RecastWorker {
 
   /** Uploads a project picture to :8190 under a stable name; returns the LoadImage name. */
   private async upload(job: Job, relative: string, name: string) {
+    // Reference pictures go up before the first window; the server may not be running yet.
+    await this.serverUp(job, "Uploading")
     const extension = path.extname(relative).slice(1).toLowerCase() || "png"
     return uploadImage(
       await readFile(projectFile(job.id, relative)),
