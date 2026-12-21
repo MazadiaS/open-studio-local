@@ -16,6 +16,8 @@ import {
   autoPlan,
   autoVideoPrompt,
   restyleKeyframePrompt,
+  restyleTextPrompt,
+  restyleUsesKeyframe,
   restyleVideoPrompt,
 } from "@/lib/recast/prompts"
 import type { RecastView, Ref } from "@/lib/recast/types"
@@ -44,6 +46,7 @@ export function RestyleTab({
   const stylePictures = recast.refs.filter((ref) => ref.kind === "style")
   const making = recast.tasks.some((task) => busy(task) && task.action === "keyframe")
   const settings = { ...draft, refs: recast.refs }
+  const textOnly = !restyleUsesKeyframe(settings, recast.refs, Boolean(recast.keyframe))
 
   async function keyframeFile(method: "POST" | "DELETE", file?: File) {
     setError(undefined)
@@ -65,7 +68,8 @@ export function RestyleTab({
       <p className="text-xs text-muted-foreground">
         The clip keeps its motion and camera (followed through an edge map). With characters or a style picture the look
         comes from a keyframe, the first frame redrawn with Qwen-Image-Edit: make it, re-roll it until you like it, then
-        generate. With only a style, scene or prompt no keyframe is needed: the video model paints the look from the text.
+        generate. With only a style or scene no keyframe is needed: the video model paints the look from the text, so
+        then say in the prompt what is in the clip (who, what they do, where).
       </p>
 
       <div className="flex flex-col gap-2">
@@ -145,11 +149,11 @@ export function RestyleTab({
       </div>
 
       <label className="flex flex-col gap-1 text-xs">
-        <span className="font-semibold">Prompt (optional)</span>
+        <span className="font-semibold">{textOnly ? "What is in the clip? (needed without a keyframe)" : "Prompt (optional)"}</span>
         <Textarea
           value={draft.prompt}
           onChange={(event) => edit((d) => void (d.prompt = event.target.value))}
-          placeholder="Anything to add, e.g. “golden evening light, light snow falling”"
+          placeholder={textOnly ? "e.g. “a man dances in a small shop full of shelves”" : "Anything to add, e.g. “golden evening light, light snow falling”"}
           rows={2}
         />
       </label>
@@ -207,8 +211,14 @@ export function RestyleTab({
           )}
           <span className="text-[11px] text-muted-foreground">Re-roll after changing the choices above; every version uses this keyframe.</span>
         </div>
-        <PromptPreview label="Keyframe instruction (Qwen-Image-Edit)" text={restyleKeyframePrompt(settings, recast.refs)} />
-        <PromptPreview label="Video prompt (VACE)" text={restyleVideoPrompt(settings, recast.refs)} />
+        {textOnly ? (
+          <PromptPreview label="Video prompt (VACE, no keyframe)" text={restyleTextPrompt(settings)} />
+        ) : (
+          <>
+            <PromptPreview label="Keyframe instruction (Qwen-Image-Edit)" text={restyleKeyframePrompt(settings, recast.refs)} />
+            <PromptPreview label="Video prompt (VACE)" text={restyleVideoPrompt(settings, recast.refs)} />
+          </>
+        )}
       </div>
     </div>
   )

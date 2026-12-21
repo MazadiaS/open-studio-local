@@ -59,14 +59,23 @@ export function restyleUsesKeyframe(settings: Settings, refs: Ref[], hasKeyframe
   return hasKeyframe || cast.length > 0 || Boolean(stylePicture)
 }
 
-/** The prompt of a text-only restyle: VACE has no keyframe, so the whole look is described. */
+/** Why a style-only restyle needs the member to say what is in the clip. */
+export const DESCRIBE_THE_CLIP =
+  "Without characters, a style picture or a keyframe, say in the prompt what is in the clip (who, what they do, where), e.g. “a man dances in a small shop”: the video model draws the clip's outlines as plain lines when it does not know what they are."
+
+/**
+ * The prompt of a text-only restyle: VACE has no keyframe, so the prompt says what is in the clip and how it looks,
+ * in the order of the engine test that worked ("A stop-motion claymation film: a man made of modelling clay … dances
+ * in a tiny clay model of a shop …"). Without the description the app run drew the edge map (2026-12-21).
+ */
 export function restyleTextPrompt(settings: Settings) {
   const style = getStylePreset(settings.style)
   const scene = getScenePreset(settings.scene)
+  const what = clean(settings.prompt)
   return join([
-    style ? sentence(`${style.keyframe.replace(/^Redraw the whole picture as /, "The whole clip is ").replace(/\.$/, "")}: every person and every object is made in this style, ${style.look}`) : "",
+    style ? sentence(`${style.keyframe.replace(/^Redraw the whole picture as /, "The whole clip is ").replace(/\.$/, "")}${what ? `: ${what}` : ""}`) : sentence(what),
+    style ? sentence(`Every person and every object in it is made in this style: ${style.look}`) : "",
     scene ? sentence(`The scene is ${scene.place}`) : "",
-    sentence(settings.prompt),
     "Smooth natural motion, the same camera movement as the original clip.",
   ])
 }

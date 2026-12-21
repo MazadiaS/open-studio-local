@@ -1,7 +1,7 @@
 import { rm } from "node:fs/promises"
 
 import { recastMissing } from "@/lib/recast/models"
-import { autoPlan, restyleHasChange } from "@/lib/recast/prompts"
+import { autoPlan, DESCRIBE_THE_CLIP, restyleHasChange, restyleUsesKeyframe } from "@/lib/recast/prompts"
 import { MAX_SECONDS, MIN_SECONDS, windowStarts } from "@/lib/recast/sizes"
 import { isRecastId, readProject, runDir, updateProject } from "@/lib/recast/store"
 import { TASK_ACTIONS, type Run, type Task, type TaskAction } from "@/lib/recast/types"
@@ -155,6 +155,9 @@ export async function POST(request: Request, { params }: RouteContext<"/api/reca
         }
         if (project.mode === "restyle" && !project.keyframe && !restyleHasChange(settings, project.refs)) {
           return "Pick a style, a scene or characters, write a prompt, or add a keyframe."
+        }
+        if (project.mode === "restyle" && !restyleUsesKeyframe(settings, project.refs, Boolean(project.keyframe)) && !settings.prompt.trim()) {
+          return DESCRIBE_THE_CLIP
         }
         if (project.mode === "auto" && !autoPlan(project.refs).used.length) return "Add reference pictures first."
         const versions = body.versions === undefined ? project.versions : Number(body.versions)

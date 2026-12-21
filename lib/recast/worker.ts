@@ -631,7 +631,8 @@ class RecastWorker {
                   : image
                     ? { first: image }
                     : {}),
-                control: settings.structure === "loose" ? "soft" : "canny",
+                // Text-only: the strict edges of the engine test that worked; soft edges were drawn as glowing lines.
+                control: textOnly || settings.structure !== "loose" ? "canny" : "soft",
                 ...(castName ? { ref: castName } : {}),
                 prompt,
                 seed: run.seed,
