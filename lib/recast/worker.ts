@@ -19,6 +19,7 @@ import {
   h3QueueLength,
   qwenFeatures,
   qwenOurs,
+  qwenResidentGb,
   qwenUp,
   removeSideFiles,
   startQwen,
@@ -63,6 +64,7 @@ import {
   upscaleSize,
   WINDOW,
   windowKeeps,
+  windowLength,
   windowStarts,
   workingSize,
 } from "@/lib/recast/sizes"
@@ -96,6 +98,8 @@ import { remakeNeedsSecondServer } from "@/lib/remake/worker"
 const CLIENT_ID = "openstudio-recast"
 const IDLE_POLL_MS = 2000
 const STATUS_POLL_MS = Number(process.env.OPENSTUDIO_RECAST_POLL_MS ?? 3000)
+/** Resident GB of our :8190 server above which it is restarted before SeedVR2 (a fresh one holds ~3 GB). */
+const SEEDVR2_RESTART_ABOVE_GB = 6
 const START_TIMEOUT_MS = 2 * 60 * 60 * 1000
 const MASK_TIMEOUT_MS = 30 * 60 * 1000
 const KEYFRAME_TIMEOUT_MS = 30 * 60 * 1000
@@ -286,6 +290,16 @@ class RecastWorker {
 
   /** Before each ComfyUI job: give way to H3 work on the shared ComfyUI, start :8190, free a different model family. */
   private async ready(job: Job, family: Family, label: string) {
+    // After VACE, ComfyUI kept ~13 GB even when told to unload, and SeedVR2's 1080p part took it to 20 GB
+    // (5.5 GB left on 2026-12-21); on a fresh server the same part peaked at 13.6 GB. Restart ours first.
+    if (family === "seedvr2" && this.family !== "seedvr2") {
+      const resident = await qwenResidentGb()
+      if (resident !== undefined && resident > SEEDVR2_RESTART_ABOVE_GB) {
+        job.step(`${label}: restarting the Recast ComfyUI to give back ${resident.toFixed(0)} GB of RAM`)
+        await stopQwen()
+        this.family = undefined
+      }
+    }
     await this.serverUp(job, label)
     if (this.family !== family) {
       if (await freeIfIdle(QWEN_URL).catch(() => false)) log.info("Freed the Recast ComfyUI's models", { next: family })
@@ -611,7 +625,7 @@ class RecastWorker {
                 video: projectFile(job.id, window.input),
                 width: work.width,
                 height: work.height,
-                frames: WINDOW,
+                frames: window.length,
                 ...(window.prev
                   ? { prev: projectFile(job.id, window.prev), prevFrames: WINDOW, overlap: window.keep }
                   : image
@@ -716,7 +730,7 @@ class RecastWorker {
           if (!points.length) return undefined
           return buildWanAnimateGraph({
             video: projectFile(job.id, window.input),
-            frames: WINDOW,
+            frames: window.length,
             ref: refName!,
             prompt,
             seed: run.seed,
@@ -745,7 +759,7 @@ class RecastWorker {
             maskSkip: window.start,
             width: work.width,
             height: work.height,
-            frames: WINDOW,
+            frames: window.length,
             ref: refName,
             invert: target.kind === "location",
             ...(window.prev ? { prev: projectFile(job.id, window.prev), prevFrames: WINDOW, overlap: window.keep } : {}),
@@ -777,16 +791,17 @@ class RecastWorker {
     starts: number[],
     frames: number,
     family: Family,
-    build: (window: { index: number; start: number; keep: number; input: string; prev?: string; base: string }) => Promise<Graph | undefined>
+    build: (window: { index: number; start: number; keep: number; length: number; input: string; prev?: string; base: string }) => Promise<Graph | undefined>
   ) {
     const dir = `runs/${run.id}`
     const outputs: string[] = []
     const keeps = windowKeeps(starts)
+    const length = windowLength(frames)
     const label = (k: number) => `${run.passes > 1 ? `Pass ${pass}/${run.passes} · ` : ""}window ${k + 1}/${starts.length}`
     for (const [index, start] of starts.entries()) {
       const out = `${dir}/pass${pass}_w${index + 1}.mp4`
       outputs.push(out)
-      if ((await exists(job.id, out)) && (await countFrames(projectFile(job.id, out)).catch(() => 0)) === WINDOW) continue
+      if ((await exists(job.id, out)) && (await countFrames(projectFile(job.id, out)).catch(() => 0)) === length) continue
       await this.checkCancel(job)
       await setRun(job.id, run.id, (r) => {
         r.pass = pass
@@ -794,13 +809,13 @@ class RecastWorker {
       })
       const windowInput = `${dir}/pass${pass}_w${index + 1}_in.mp4`
       // Kept after a restart: a prompt that is still running reads it.
-      if ((await countFrames(projectFile(job.id, windowInput)).catch(() => 0)) !== WINDOW) {
+      if ((await countFrames(projectFile(job.id, windowInput)).catch(() => 0)) !== length) {
         job.step(`${label(index)}: cutting`)
-        await cutFrames(projectFile(job.id, input), projectFile(job.id, windowInput), start, Math.min(WINDOW, frames - start), WINDOW)
+        await cutFrames(projectFile(job.id, input), projectFile(job.id, windowInput), start, Math.min(length, frames - start), length)
       }
       try {
         const base = `recast_${job.id.slice(0, 8)}_${run.id.slice(0, 8)}_p${pass}w${index + 1}`
-        const graph = await build({ index, start, keep: keeps[index], input: windowInput, prev: index ? outputs[index - 1] : undefined, base })
+        const graph = await build({ index, start, keep: keeps[index], length, input: windowInput, prev: index ? outputs[index - 1] : undefined, base })
         if (!graph) {
           job.step(`${label(index)}: nothing to replace here; keeping the clip`)
           await copyFile(projectFile(job.id, windowInput), projectFile(job.id, out))

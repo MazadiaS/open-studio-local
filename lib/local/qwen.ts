@@ -83,6 +83,19 @@ export async function qwenOurs() {
   return Boolean(record && (await isOurServer(record.pid)))
 }
 
+/** Resident memory (GB) of the :8190 server this app started, or undefined when none is ours. */
+export async function qwenResidentGb() {
+  const record = await readPid()
+  if (!record || !(await isOurServer(record.pid))) return undefined
+  try {
+    const status = await readFile(`/proc/${record.pid}/status`, "utf8")
+    const kb = Number(/^VmRSS:\s+(\d+)\s+kB/m.exec(status)?.[1])
+    return Number.isFinite(kb) ? kb / 1024 / 1024 : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** The H3 ComfyUI's queue: running + pending (any client), or -1 when it does not answer. */
 export async function h3QueueLength() {
   const queue = await getQueue().catch(() => undefined)

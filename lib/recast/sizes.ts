@@ -40,10 +40,19 @@ export function windowKeeps(starts: number[]) {
   return starts.map((start, index) => (index ? starts[index - 1] + WINDOW - start : 0))
 }
 
-/** Frames the clip must have so every window has 81 (more than `frames` only for a one-window clip). */
+/**
+ * Frames per window: 81, or for a clip shorter than that its own length rounded
+ * up to Wan's 4k+1 grid (64 frames → 65), so a short clip is not padded with
+ * 17 copies of its last frame.
+ */
+export function windowLength(frames: number) {
+  return frames >= WINDOW ? WINDOW : 4 * Math.ceil((Math.max(1, frames) - 1) / 4) + 1
+}
+
+/** Frames the clip must have so every window is whole (more than `frames` only for a one-window clip). */
 export function paddedLength(frames: number) {
   const starts = windowStarts(frames)
-  return Math.max(frames, starts[starts.length - 1] + WINDOW)
+  return Math.max(frames, starts[starts.length - 1] + windowLength(frames))
 }
 
 /** Working-clip frames for a trim of `seconds` (what Prepare makes, before it is measured). */
