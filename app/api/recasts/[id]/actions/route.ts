@@ -21,6 +21,7 @@ const CONSENT = "Tick the box that you may use this clip and that the replacemen
  *   { action: "generate", versions? }       1-4 runs with different seeds (the project's mode and settings)
  *   { action: "cancel", task }              queued: dropped; running: stopped (ours only) after the current window
  *   { action: "delete-run", run }           a finished, failed or cancelled run and its files
+ *   { action: "retry-run", run }            a failed or cancelled run again, reusing its finished windows and parts
  */
 export async function POST(request: Request, { params }: RouteContext<"/api/recasts/[id]/actions">) {
   const member = await requireMember()
@@ -61,6 +62,32 @@ export async function POST(request: Request, { params }: RouteContext<"/api/reca
     })
     await rm(runDir(id, run.id), { recursive: true, force: true })
     return Response.json({ recast: await viewOf(updated) })
+  }
+
+  if (action === "retry-run") {
+    const run = project.runs.find((candidate) => candidate.id === body.run)
+    if (!run || !isRunId(run.id)) return Response.json({ error: "No such run." }, { status: 404 })
+    if (run.status !== "error" && run.status !== "cancelled") return Response.json({ error: "Only a failed or stopped run can be tried again." }, { status: 409 })
+    if (project.tasks.some((task) => busy(task) && task.runId === run.id)) return Response.json({ error: "It is already queued." }, { status: 409 })
+    if (!project.work) return Response.json({ error: "Prepare the clip first." }, { status: 400 })
+    const missing = await recastMissing()
+    if (missing.vace.length || (run.resolution !== "480p" && missing.upscale.length)) {
+      return Response.json({ error: `The :8190 ComfyUI is missing: ${[...missing.vace, ...(run.resolution !== "480p" ? missing.upscale : [])].join(", ")}.` }, { status: 400 })
+    }
+    const task: Task = { id: crypto.randomUUID(), action: "generate", status: "queued", createdAt: Date.now(), runId: run.id }
+    const updated = await updateProject(id, (p) => {
+      const current = p.runs.find((candidate) => candidate.id === run.id)
+      if (current) {
+        current.status = "queued"
+        current.error = undefined
+        current.endedAt = undefined
+        current.pending = undefined
+      }
+      const kept = p.tasks.filter((candidate, index) => busy(candidate) || index >= p.tasks.length - 60)
+      p.tasks = [...kept, task]
+    })
+    wakeRecastWorker()
+    return Response.json({ recast: await viewOf(updated), tasks: [task.id], runs: [run.id] })
   }
 
   if (!TASK_ACTIONS.includes(action as TaskAction)) return Response.json({ error: "Unknown action." }, { status: 400 })

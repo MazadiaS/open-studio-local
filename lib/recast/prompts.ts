@@ -86,10 +86,12 @@ export function restyleKeyframePrompt(settings: Settings, refs: Ref[]) {
   }
   if (scene) parts.push(`Move everything to ${scene.place}; the people stay where they are.`)
   if (cast.length === 1) {
-    parts.push(`The person becomes ${names(cast)[0]}, the character shown in image ${castImage}, in the same pose.`)
+    parts.push(
+      `The person becomes ${names(cast)[0]}, the character shown in image ${castImage}, standing in the person's place with the same body position, arms and legs; nothing is added to hold or support the character.`
+    )
   } else if (cast.length > 1) {
     parts.push(
-      `The people become the characters shown side by side in image ${castImage} (from left to right: ${list(names(cast))}), each in the pose of the person they replace.`
+      `The people become the characters shown side by side in image ${castImage} (from left to right: ${list(names(cast))}), each in the place and body position of the person they replace; nothing is added to hold or support them.`
     )
   }
   parts.push(sentence(settings.prompt))

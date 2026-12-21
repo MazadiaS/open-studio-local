@@ -1,4 +1,4 @@
-import { UPSCALE_CHUNK, windowStarts } from "@/lib/recast/sizes"
+import { upscaleChunk, windowStarts } from "@/lib/recast/sizes"
 import type { Mode, Resolution, TargetEngine } from "@/lib/recast/types"
 
 /**
@@ -62,7 +62,7 @@ export function estimateRun(input: EstimateInput): Estimate {
     parts.push({ label: `${windows} VACE window${windows === 1 ? "" : "s"}`, minutes: windows * GPU_MINUTES.restyleWindow })
   }
   if (input.resolution !== "480p") {
-    const chunks = Math.ceil(input.frames / UPSCALE_CHUNK)
+    const chunks = Math.ceil(input.frames / upscaleChunk(input.resolution))
     const rate = input.resolution === "1080p" ? GPU_MINUTES.upscale1080Per81 : GPU_MINUTES.upscale720Per81
     parts.push({ label: `Upscale to ${input.resolution} (SeedVR2, ${chunks} part${chunks === 1 ? "" : "s"})`, minutes: per81 * rate })
   }

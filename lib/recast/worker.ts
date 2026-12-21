@@ -60,7 +60,7 @@ import {
   MIN_SECONDS,
   OVERLAP,
   paddedLength,
-  UPSCALE_CHUNK,
+  upscaleChunk,
   upscaleSize,
   WINDOW,
   windowStarts,
@@ -817,16 +817,17 @@ class RecastWorker {
     await joinWindows(outputs.map((file) => projectFile(job.id, file)), projectFile(job.id, output), OVERLAP, frames)
   }
 
-  /** SeedVR2 to 720p / 1080p, in parts of 81 frames (each padded to Wan's 4k+1 grid), joined back. */
+  /** SeedVR2 to 720p / 1080p, in parts of 81 (720p) or 41 (1080p) frames, each padded to Wan's 4k+1 grid, joined back. */
   private async upscale(job: Job, run: Run, input: string, output: string, work: NonNullable<Recast["work"]>) {
     const dir = `runs/${run.id}`
     const size = upscaleSize(work.width, work.height, run.resolution as "720p" | "1080p")
     const parts: string[] = []
     const counts: number[] = []
-    const total = Math.ceil(work.frames / UPSCALE_CHUNK)
+    const chunk = upscaleChunk(run.resolution)
+    const total = Math.ceil(work.frames / chunk)
     for (let index = 0; index < total; index++) {
-      const start = index * UPSCALE_CHUNK
-      const count = Math.min(UPSCALE_CHUNK, work.frames - start)
+      const start = index * chunk
+      const count = Math.min(chunk, work.frames - start)
       const length = count + ((4 - ((count - 1) % 4)) % 4)
       const out = `${dir}/up${index + 1}.mp4`
       parts.push(out)
@@ -952,12 +953,23 @@ function pickOutput(files: OutputFile[], base: string, suffix: string) {
   return files.find((file) => pattern.test(file.filename))
 }
 
+/** Failed status checks in a row after which a server that is not running any more ends the wait. */
+const DEAD_AFTER_FAILURES = 5
+
 async function waitPrompt(promptId: string, deadline: number, step: Step, onPoll: (state: string) => Promise<void>): Promise<OutputFile[]> {
+  let failures = 0
   while (Date.now() < deadline) {
     const state = await promptState(promptId, QWEN_URL).catch((error) => {
       log.warn("Recast ComfyUI status check failed", { error })
       return undefined
     })
+    failures = state ? 0 : failures + 1
+    // The server we started has exited (the kernel kills it when RAM runs out): say so now, not at the timeout.
+    if (failures >= DEAD_AFTER_FAILURES && !(await qwenUp()) && !(await qwenOurs())) {
+      throw new Error(
+        "The Recast ComfyUI stopped in the middle of this step (usually: the PC ran out of RAM). See data/logs/qwen-comfy.log. Try again keeps the windows and parts already finished."
+      )
+    }
     if (state?.state === "done") return state.files
     if (state?.state === "failed") throw new Error(state.error)
     if (state?.state === "missing") throw new LostError()

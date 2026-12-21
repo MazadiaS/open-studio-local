@@ -203,6 +203,7 @@ export function RecastEditor({ id }: { id: string }) {
         recast={recast}
         onCancel={(task) => void act({ action: "cancel", task })}
         onDelete={(run) => void act({ action: "delete-run", run })}
+        onRetry={(run) => void act({ action: "retry-run", run })}
       />
     </>
   )

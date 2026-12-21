@@ -46,5 +46,12 @@ export function upscaleSize(width: number, height: number, resolution: "720p" | 
   return { width: even(width * scale), height: even(height * scale), scale }
 }
 
-/** Frames per upscale job (SeedVR2 holds every frame in RAM at the target size). */
-export const UPSCALE_CHUNK = 81
+/**
+ * Frames per upscale job. SeedVR2's ComfyUI job keeps every frame in RAM at the
+ * target size: 81 frames at 1872x1080 took the server to 27 GB and the kernel
+ * killed it (2026-12-21, with another ComfyUI holding 3 GB). 41 frames at 1080p
+ * hold about as many pixels as 81 at 720p.
+ */
+export function upscaleChunk(resolution: string) {
+  return resolution === "1080p" ? 41 : 81
+}

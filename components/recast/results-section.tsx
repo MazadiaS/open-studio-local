@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { DownloadIcon, PauseIcon, PlayIcon, Trash2Icon, XIcon } from "lucide-react"
+import { DownloadIcon, PauseIcon, PlayIcon, RotateCcwIcon, Trash2Icon, XIcon } from "lucide-react"
 
 import { busy, Chip, fileUrl, Section, seconds } from "@/components/recast/shared"
 import { Badge } from "@/components/ui/badge"
@@ -33,10 +33,12 @@ export function ResultsSection({
   recast,
   onCancel,
   onDelete,
+  onRetry,
 }: {
   recast: RecastView
   onCancel: (task: string) => void
   onDelete: (run: string) => void
+  onRetry: (run: string) => void
 }) {
   const runs = [...recast.runs].sort((a, b) => b.createdAt - a.createdAt)
   return (
@@ -46,7 +48,7 @@ export function ResultsSection({
       ) : (
         <ul className="grid gap-4 xl:grid-cols-2">
           {runs.map((run) => (
-            <RunCard key={run.id} recast={recast} run={run} onCancel={onCancel} onDelete={onDelete} />
+            <RunCard key={run.id} recast={recast} run={run} onCancel={onCancel} onDelete={onDelete} onRetry={onRetry} />
           ))}
         </ul>
       )}
@@ -59,11 +61,13 @@ function RunCard({
   run,
   onCancel,
   onDelete,
+  onRetry,
 }: {
   recast: RecastView
   run: Run
   onCancel: (task: string) => void
   onDelete: (run: string) => void
+  onRetry: (run: string) => void
 }) {
   const task = [...recast.tasks].reverse().find((candidate) => candidate.runId === run.id)
   const active = task && busy(task)
@@ -82,6 +86,11 @@ function RunCard({
           {active && task && (
             <Button size="xs" variant="ghost" onClick={() => onCancel(task.id)} disabled={task.cancelRequested}>
               <XIcon /> {task.cancelRequested ? "Stopping…" : "Stop"}
+            </Button>
+          )}
+          {!active && (run.status === "error" || run.status === "cancelled") && (
+            <Button size="xs" variant="ghost" onClick={() => onRetry(run.id)} title="Runs it again; finished windows and parts are kept">
+              <RotateCcwIcon /> Try again
             </Button>
           )}
           {!active && (
