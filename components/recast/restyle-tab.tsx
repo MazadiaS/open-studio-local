@@ -120,6 +120,7 @@ export function RestyleTab({
               Loose (soft edges)
             </Chip>
           </div>
+          {textOnly && <span className="text-[11px] text-muted-foreground">Without a keyframe the sharp edges are always used.</span>}
         </div>
       </div>
 
