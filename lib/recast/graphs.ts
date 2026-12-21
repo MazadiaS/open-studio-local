@@ -402,6 +402,8 @@ export type UpscaleRequest = {
   sourceHeight: number
   height: number
   seed?: number
+  /** VAEDecodeTiled tile size (engines.py --decode-tile, default 256). */
+  decodeTile?: number
   prefix: string
 }
 
@@ -440,7 +442,15 @@ export function buildUpscaleGraph(request: UpscaleRequest): Graph {
     denoise: 1.0,
   })
   const merge = n("SeedVR2TemporalMerge", { latents: [ks, 0], temporal_overlap: [chunk, 1] })
-  const dec = n("VAEDecode", { samples: [merge, 0], vae: [vae, 0] })
+  // Plain VAEDecode picks 512 px tiles at 1080p and runs out of the 3060's 12 GB; the SeedVR2 VAE slices time itself.
+  const dec = n("VAEDecodeTiled", {
+    samples: [merge, 0],
+    vae: [vae, 0],
+    tile_size: request.decodeTile ?? 256,
+    overlap: 32,
+    temporal_size: 64,
+    temporal_overlap: 8,
+  })
   const post = n("SeedVR2PostProcessing", {
     images: [dec, 0],
     original_resized_images: [rs, 0],

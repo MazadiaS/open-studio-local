@@ -8,7 +8,7 @@
  *
  * engines.py options: --points JSON --neg JSON --ref R --first F --mask-video M --mask-skip N --prev P
  * --prev-frames N --overlap N --prompt S --negative S --invert --expand N --control canny|soft --seed N
- * --steps N --cfg F --shift F --sampler S --scheduler S --lora S --lora-strength F --strength F --height N.
+ * --steps N --cfg F --shift F --sampler S --scheduler S --lora S --lora-strength F --strength F --height N --decode-tile N.
  * The clip's size and frame count are probed with ffprobe as engines.py does, unless --width W --source-height H
  * --frames N are given. Picture names are engines.py's ("swap/<tag>_ref<ext>", "swap/<tag>_first<ext>").
  * Needs Node 22.6+ (type stripping); no other dependencies.
@@ -120,7 +120,14 @@ function build(mode: string, args: Args, cwd: string, known?: { width: number; h
         prefix,
       })
     case "upscale":
-      return graphs.buildUpscaleGraph({ video: abs(video), sourceHeight: size.height, height: num("height", 1080), seed: num("seed", 42), prefix })
+      return graphs.buildUpscaleGraph({
+        video: abs(video),
+        sourceHeight: size.height,
+        height: num("height", 1080),
+        seed: num("seed", 42),
+        decodeTile: num("decode-tile", 256),
+        prefix,
+      })
     default:
       throw new Error(`unknown mode ${mode}`)
   }
