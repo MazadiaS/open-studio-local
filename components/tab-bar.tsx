@@ -5,6 +5,7 @@ import {
   FilmIcon,
   ImageIcon,
   VideoIcon,
+  WandSparklesIcon,
   type LucideIcon,
 } from "lucide-react"
 
@@ -17,6 +18,7 @@ const tabs: { href: string; label: string; icon: LucideIcon; exact?: boolean }[]
   { href: "/audio", label: "Audio", icon: AudioLinesIcon },
   { href: "/studios", label: "Studios", icon: ClapperboardIcon },
   { href: "/remake", label: "Remake", icon: FilmIcon },
+  { href: "/recast", label: "Recast", icon: WandSparklesIcon },
 ]
 
 /** The main navigation on phones, where the top bar has no room for it. */

@@ -38,6 +38,9 @@ export function TopNav() {
           <NavLink href="/remake" className={navItemClass}>
             Remake
           </NavLink>
+          <NavLink href="/recast" className={navItemClass}>
+            Recast
+          </NavLink>
         </nav>
       </div>
       <div className="flex items-center gap-2 sm:gap-2.5">
