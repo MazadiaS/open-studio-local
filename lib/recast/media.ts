@@ -133,6 +133,9 @@ export async function prepareClip(options: {
       "-an",
       "-vf",
       `fps=${WORK_FPS},scale=${width}:${height}:force_original_aspect_ratio=increase:flags=lanczos,crop=${width}:${height},setsar=1`,
+      // The fps filter can round up to one frame more than the trim holds (97 for 6.0 s).
+      "-frames:v",
+      String(Math.max(1, Math.round(duration * WORK_FPS))),
       "-c:v",
       "libx264",
       "-preset",

@@ -468,6 +468,8 @@ class RecastWorker {
   ) {
     await this.ready(job, "qwen", "Keyframe")
     job.step("Keyframe: sending the pictures")
+    // Reference sheets are made next to the keyframe (keyframes/ may not exist yet).
+    await mkdir(path.dirname(projectFile(job.id, relative)), { recursive: true })
     const made: string[] = []
     try {
       // Image slots 2 and 3: a sheet (or single picture) and a style or place picture.
@@ -558,6 +560,7 @@ class RecastWorker {
             // A restyle keyframe made here becomes the project's, so the next versions use it too.
             if (run.mode === "restyle" && !current.keyframe) {
               const file = `keyframes/key_${seed}.png`
+              await mkdir(path.dirname(projectFile(job.id, file)), { recursive: true })
               await copyFile(projectFile(job.id, keyframe), projectFile(job.id, file))
               await updateProject(job.id, (p) => {
                 p.keyframe ??= { file, seed, prompt, at: Date.now(), source: "qwen" }
