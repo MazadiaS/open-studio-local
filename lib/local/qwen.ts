@@ -140,6 +140,8 @@ export async function startQwen(
   const pids = stdout.split(/\s+/).filter(Boolean).map(Number)
   const pid = child.pid && pids.includes(child.pid) ? child.pid : pids[0]
   if (!pid) throw new Error("The Qwen image editor did not start (see data/logs/qwen-comfy.log).")
+  // data/remakes/ does not exist until a Scene Remake project is made; Recast starts this server too.
+  await mkdir(path.dirname(pidFile()), { recursive: true })
   await writeFile(pidFile(), JSON.stringify({ pid, port: QWEN_PORT, startedAt: Date.now() } satisfies PidRecord))
   log.info("Started the Qwen ComfyUI", { pid, port: QWEN_PORT })
 
