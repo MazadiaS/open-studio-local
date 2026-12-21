@@ -78,11 +78,34 @@ export type WanAnimateRequest = {
   steps?: number
   lightx2v?: number
   relight?: number
+  /**
+   * Pick the person to replace (Recast): SAM2 tracks them from these points on
+   * the clip's frame 0 and everyone else is greyed out for pose and face
+   * detection (wan_animate.py --points). Without points the detector's top
+   * person is taken (Scene Remake).
+   */
+  points?: { x: number; y: number }[]
+  /** Points SAM2 must leave out (only with `points`). */
+  negative?: { x: number; y: number }[]
+  /** Grow the character mask by this many pixels (10 by default; the tuned value is 24). */
+  expand?: number
+  /**
+   * A chained window: the previous window's output (absolute path). Its last
+   * `overlap` frames carry the motion on (continue_motion); `video` must start
+   * with those same frames, and the output keeps them at its start (dropped
+   * when the windows are joined). wan_animate.py --continue-video.
+   */
+  continueVideo?: string
+  overlap?: number
+  /** Paste the result back over the source through the feathered character mask (the background stays the source's). */
+  pasteBack?: boolean
 }
 
 /**
  * The replacement graph of wan_animate.py (same nodes, wiring and settings),
- * without its debug pose/background videos.
+ * without its debug pose/background videos. With `points` the nodes follow
+ * wan_animate.py's --points branch (SAM2 before the detector); without them
+ * the graph is exactly the one Scene Remake has always sent.
  */
 export function buildWanAnimateGraph(request: WanAnimateRequest): Graph {
   const { width: W, height: H } = request
@@ -135,9 +158,56 @@ export function buildWanAnimateGraph(request: WanAnimateRequest): Graph {
     yolo_model: WAN_FILES.yolo,
     onnx_device: "CUDAExecutionProvider",
   })
+  const loadSam = () =>
+    n("DownloadAndLoadSAM2Model", {
+      model: WAN_FILES.sam2,
+      segmentor: "video",
+      device: "cuda",
+      precision: "fp16",
+    })
+  const points = request.points?.length ? request.points : undefined
+  let picked: { sam: string; segment: string; detectIn: string } | undefined
+  if (points) {
+    // Choose the person: SAM2 track from the clicked points, grey out everyone else for pose/face detection.
+    const sam = loadSam()
+    const round = (list: { x: number; y: number }[]) =>
+      JSON.stringify(list.map((point) => ({ x: Math.round(point.x), y: Math.round(point.y) })))
+    const segment = n("Sam2Segmentation", {
+      sam2_model: [sam, 0],
+      image: [video, 0],
+      keep_model_loaded: false,
+      coordinates_positive: round(points),
+      individual_objects: false,
+      ...(request.negative?.length ? { coordinates_negative: round(request.negative) } : {}),
+    })
+    const keep = n("GrowMaskWithBlur", {
+      mask: [segment, 0],
+      expand: 24,
+      incremental_expandrate: 0,
+      tapered_corners: true,
+      flip_input: false,
+      blur_radius: 0,
+      lerp_alpha: 1,
+      decay_factor: 1,
+      fill_holes: true,
+    })
+    const others = n("GrowMaskWithBlur", {
+      mask: [keep, 0],
+      expand: 0,
+      incremental_expandrate: 0,
+      tapered_corners: true,
+      flip_input: true,
+      blur_radius: 0,
+      lerp_alpha: 1,
+      decay_factor: 1,
+      fill_holes: false,
+    })
+    const detectIn = n("DrawMaskOnImage", { image: [video, 0], mask: [others, 0], color: "128, 128, 128", device: "cpu" })
+    picked = { sam, segment, detectIn }
+  }
   const poseFace = n("PoseAndFaceDetection", {
     model: [detector, 0],
-    images: [video, 0],
+    images: [picked?.detectIn ?? video, 0],
     width: W,
     height: H,
     face_padding: 0,
@@ -151,22 +221,18 @@ export function buildWanAnimateGraph(request: WanAnimateRequest): Graph {
     hand_stick_width: -1,
     draw_head: "True",
   })
-  const sam = n("DownloadAndLoadSAM2Model", {
-    model: WAN_FILES.sam2,
-    segmentor: "video",
-    device: "cuda",
-    precision: "fp16",
-  })
-  const segment = n("Sam2Segmentation", {
-    sam2_model: [sam, 0],
-    image: [video, 0],
-    keep_model_loaded: false,
-    coordinates_positive: [poseFace, 2],
-    individual_objects: false,
-  })
+  const segment =
+    picked?.segment ??
+    n("Sam2Segmentation", {
+      sam2_model: [loadSam(), 0],
+      image: [video, 0],
+      keep_model_loaded: false,
+      coordinates_positive: [poseFace, 2],
+      individual_objects: false,
+    })
   const grown = n("GrowMaskWithBlur", {
     mask: [segment, 0],
-    expand: 10,
+    expand: request.expand ?? 10,
     incremental_expandrate: 0,
     tapered_corners: true,
     flip_input: false,
@@ -179,6 +245,19 @@ export function buildWanAnimateGraph(request: WanAnimateRequest): Graph {
   const background = n("DrawMaskOnImage", { image: [video, 0], mask: [blocks, 0], color: "0, 0, 0", device: "cpu" })
   const positive = n("CLIPTextEncode", { clip: [clip, 0], text: request.prompt })
   const negative = n("ConditioningZeroOut", { conditioning: [positive, 0] })
+  const overlap = request.overlap ?? 5
+  // The node seeks offset - overlap = 0 into the inputs, so the kept frames line up with the window's start.
+  const continued = request.continueVideo
+    ? n("VHS_LoadVideoPath", {
+        video: request.continueVideo,
+        force_rate: 0,
+        custom_width: 0,
+        custom_height: 0,
+        frame_load_cap: 0,
+        skip_first_frames: 0,
+        select_every_nth: 1,
+      })
+    : undefined
   const animate = n("WanAnimateToVideo", {
     positive: [positive, 0],
     negative: [negative, 0],
@@ -191,10 +270,11 @@ export function buildWanAnimateGraph(request: WanAnimateRequest): Graph {
     reference_image: [refSized, 0],
     face_video: [poseFace, 1],
     pose_video: [pose, 0],
-    continue_motion_max_frames: 5,
+    continue_motion_max_frames: continued ? overlap : 5,
     background_video: [background, 0],
     character_mask: [blocks, 0],
-    video_frame_offset: 0,
+    video_frame_offset: continued ? overlap : 0,
+    ...(continued ? { continue_motion: [continued, 0] } : {}),
   })
   const guider = n("CFGGuider", { model: [model, 0], positive: [animate, 0], negative: [animate, 1], cfg: 1.0 })
   const sampler = n("KSamplerSelect", { sampler_name: "lcm" })
@@ -216,7 +296,30 @@ export function buildWanAnimateGraph(request: WanAnimateRequest): Graph {
     temporal_size: 64,
     temporal_overlap: 8,
   })
-  const created = n("CreateVideo", { images: [decoded, 0], fps: WAN_FPS })
+  let result = decoded
+  if (request.pasteBack) {
+    // Everything outside the feathered character mask stays the source's own pixels.
+    const feather = n("GrowMaskWithBlur", {
+      mask: [blocks, 0],
+      expand: 0,
+      incremental_expandrate: 0,
+      tapered_corners: true,
+      flip_input: false,
+      blur_radius: 12,
+      lerp_alpha: 1,
+      decay_factor: 1,
+      fill_holes: false,
+    })
+    result = n("ImageCompositeMasked", {
+      destination: [video, 0],
+      source: [decoded, 0],
+      x: 0,
+      y: 0,
+      resize_source: false,
+      mask: [feather, 0],
+    })
+  }
+  const created = n("CreateVideo", { images: [result, 0], fps: WAN_FPS })
   n("SaveVideo", { video: [created, 0], filename_prefix: `openstudio/${request.name}`, format: "auto", codec: "auto" })
   return P
 }

@@ -487,14 +487,38 @@ export async function dequeue(promptId: string, base = COMFY_URL) {
 }
 
 /** Unloads models to give RAM back, only when nothing is queued. */
-export async function freeIfIdle() {
-  const queue = await getQueue()
+export async function freeIfIdle(base = COMFY_URL) {
+  const queue = await getQueue(base)
   if (queue.queue_running.length || queue.queue_pending.length) return false
-  await call("/free", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ unload_models: true, free_memory: true }),
-  }).catch(() => undefined)
+  await call(
+    "/free",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ unload_models: true, free_memory: true }),
+    },
+    base
+  ).catch(() => undefined)
+  return true
+}
+
+/**
+ * Stops one of OUR prompts while it runs: only when ComfyUI's running entry
+ * is that prompt id, and the interrupt names it (ComfyUI ignores a targeted
+ * interrupt for any other prompt). Never touches someone else's job.
+ */
+export async function interruptOurs(promptId: string, base = COMFY_URL) {
+  const queue = await getQueue(base)
+  if (!queue.queue_running.some((item) => item[1] === promptId)) return false
+  await call(
+    "/interrupt",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt_id: promptId }),
+    },
+    base
+  ).catch(() => undefined)
   return true
 }
 
