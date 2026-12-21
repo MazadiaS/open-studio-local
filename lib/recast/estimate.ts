@@ -4,27 +4,28 @@ import type { Mode, Resolution, TargetEngine } from "@/lib/recast/types"
 /**
  * GPU time per stage on the RTX 3060 (12 GB), in minutes.
  *
- * CONSTANTS TO UPDATE. Measured on the GPU on 2026-12-21 (832x480, one
- * 81-frame window, model load included): VACE swap 475-555 s, VACE restyle
- * 445 s, SAM2 mask 20 s; peak VRAM 10.5 GB. Qwen keyframe 66-105 s. SeedVR2 to
- * 1872x1080: 595 s per 81 frames (256 px decode tiles, peak VRAM 10.9 GB).
- * Not measured yet: chained windows (load paid once), SeedVR2 to 720p,
- * Wan2.2-Animate per window (VACE's swap figure stands in).
+ * CONSTANTS TO UPDATE. Measured through the app on 2026-12-21 (832x480,
+ * 96-frame clip = 2 windows): swap windows 540 s (model load included) then
+ * 448 s; restyle windows 500 s then 440 s; SAM2 tracking 20 s (40 s with
+ * starting the server); Qwen keyframe 141 s with the server start; SeedVR2 to
+ * 1872x1080 in 41-frame parts 289 + 280 + 125 s for 96 frames (= 9.75 min per
+ * 81). Engine tests (one window each): peak VRAM 10.5 GB (VACE), 10.9 GB
+ * (SeedVR2). Not measured: SeedVR2 to 720p, Wan2.2-Animate (VACE's figure).
  */
 export const GPU_MINUTES = {
-  /** Loading the video models once per task. */
+  /** Loading the video models once per task (540 - 448 s). */
   modelLoad: 1.5,
-  /** One VACE 14B swap window (81 frames, 480p): 555 s measured incl. load, minus the load. */
-  vaceWindow: 8,
-  /** One VACE 14B restyle window (81 frames, 480p): 445 s measured incl. load, minus the load. */
-  restyleWindow: 6,
+  /** One chained VACE 14B swap window (81 frames, 480p): 448 s. */
+  vaceWindow: 7.5,
+  /** One chained VACE 14B restyle window (81 frames, 480p): 440 s. */
+  restyleWindow: 7.3,
   /** One Wan2.2-Animate window (81 frames, 480p): not measured, VACE's figure. */
-  animateWindow: 8,
+  animateWindow: 7.5,
   /** SAM2 tracking per 81 frames, model load included (20 s measured). */
   sam2Per81: 0.35,
-  /** One Qwen-Image-Edit keyframe. */
-  keyframe: 1.5,
-  /** SeedVR2 upscale per 81 frames: 1080p measured (595 s); 720p scaled by pixel count, not measured. */
+  /** One Qwen-Image-Edit keyframe, its model load included (66-141 s measured). */
+  keyframe: 2,
+  /** SeedVR2 upscale per 81 frames: 1080p measured (9.75 min); 720p scaled by pixel count, not measured. */
   upscale1080Per81: 10,
   upscale720Per81: 5,
 }
