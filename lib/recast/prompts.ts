@@ -77,23 +77,25 @@ export function restyleKeyframePrompt(settings: Settings, refs: Ref[]) {
   const style = getStylePreset(settings.style)
   const scene = getScenePreset(settings.scene)
   const parts: string[] = []
-  if (stylePicture) {
-    parts.push(
-      `Redraw the whole picture in the visual style of image ${styleImage}: its colours, materials, lines and light.`
-    )
-  } else if (style) {
-    parts.push(style.keyframe)
-  }
-  if (scene) parts.push(`Move everything to ${scene.place}; the people stay where they are.`)
+  // The replacement first, worded like the keyframe that worked in the engine test (swap/make_inputs.sh):
+  // "the person becomes X" after a restyle sentence gave a scarecrow on a pole twice out of two.
   if (cast.length === 1) {
     parts.push(
-      `The person becomes ${names(cast)[0]}, the character shown in image ${castImage}, standing in the person's place with the same body position, arms and legs; nothing is added to hold or support the character.`
+      `Replace the person in image 1 with ${names(cast)[0]} from image ${castImage}: the same pose, the same position and size in the frame, holding things the same way.`
     )
   } else if (cast.length > 1) {
     parts.push(
-      `The people become the characters shown side by side in image ${castImage} (from left to right: ${list(names(cast))}), each in the place and body position of the person they replace; nothing is added to hold or support them.`
+      `Replace the people in image 1 with the characters shown side by side in image ${castImage} (from left to right: ${list(names(cast))}): each one takes the pose, position and size in the frame of the person they replace.`
     )
   }
+  if (stylePicture) {
+    parts.push(
+      `${cast.length ? "Then redraw" : "Redraw"} the whole picture in the visual style of image ${styleImage}: its colours, materials, lines and light.`
+    )
+  } else if (style) {
+    parts.push(cast.length ? style.keyframe.replace(/^Redraw /, "Then redraw ") : style.keyframe)
+  }
+  if (scene) parts.push(`Move everything to ${scene.place}; the people stay where they are.`)
   parts.push(sentence(settings.prompt))
   parts.push(KEEP)
   return join(parts)
