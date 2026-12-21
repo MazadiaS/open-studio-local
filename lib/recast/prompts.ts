@@ -48,6 +48,29 @@ export function restyleHasChange(settings: Settings, refs: Ref[]) {
   return Boolean(getStylePreset(settings.style) || slots.stylePicture || getScenePreset(settings.scene) || slots.cast.length || clean(settings.prompt))
 }
 
+/**
+ * Does this restyle go through a keyframe? Only when there are characters to put in, a style picture, or a keyframe
+ * the member made or uploaded. A style/scene/prompt alone is painted by VACE from the prompt over the clip's edges
+ * (measured 2026-12-21: Qwen-Image-Edit barely changed a photo when asked for claymation; VACE from the prompt made
+ * the whole clip clay).
+ */
+export function restyleUsesKeyframe(settings: Settings, refs: Ref[], hasKeyframe: boolean) {
+  const { cast, stylePicture } = restyleSlots(settings, refs)
+  return hasKeyframe || cast.length > 0 || Boolean(stylePicture)
+}
+
+/** The prompt of a text-only restyle: VACE has no keyframe, so the whole look is described. */
+export function restyleTextPrompt(settings: Settings) {
+  const style = getStylePreset(settings.style)
+  const scene = getScenePreset(settings.scene)
+  return join([
+    style ? sentence(`${style.keyframe.replace(/^Redraw the whole picture as /, "The whole clip is ").replace(/\.$/, "")}: every person and every object is made in this style, ${style.look}`) : "",
+    scene ? sentence(`The scene is ${scene.place}`) : "",
+    sentence(settings.prompt),
+    "Smooth natural motion, the same camera movement as the original clip.",
+  ])
+}
+
 /** The Qwen-Image-Edit instruction that restyles the first frame. */
 export function restyleKeyframePrompt(settings: Settings, refs: Ref[]) {
   const { cast, castImage, stylePicture, styleImage } = restyleSlots(settings, refs)

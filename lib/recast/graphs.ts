@@ -370,23 +370,32 @@ export type RestyleRequest = VaceSettings &
 /**
  * engines.py restyle: VACE follows the clip's motion and camera through an edge
  * map; the look comes from the kept first frames (the keyframe in window 1, the
- * previous window's last frames after that).
+ * previous window's last frames after that), or, for window 1 of a text-only
+ * restyle, from the prompt alone.
  */
 export function buildRestyleGraph(request: RestyleRequest): Graph {
   const { graph, n } = builder()
   const size = { width: request.width, height: request.height, frames: request.frames }
   const L = request.frames
   const vid = loadVideo(n, request.video, L)
+  // Without a keyframe or a previous window (window 1 of a text-only restyle) every frame is generated from the
+  // prompt and the edges.
   const [keep, k] = keepFrames(n, size, request)
-  if (!keep) throw new Error("A restyle window needs the keyframe (window 1) or the previous window (later windows).")
   const soft = request.control === "soft"
   const [lo, hi] = soft ? [0.4, 0.8] : [0.2, 0.5]
-  let edges = n("Canny", { image: [frames(n, vid, k, L - k), 0], low_threshold: lo, high_threshold: hi })
+  let edges = n("Canny", { image: [keep ? frames(n, vid, k, L - k) : vid, 0], low_threshold: lo, high_threshold: hi })
   if (soft) edges = n("ImageBlur", { image: [edges, 0], blur_radius: 2, sigma: 1.0 })
-  const control = batch(n, keep, edges)
-  const black = solid(n, size, k, false)
-  const white = solid(n, size, L - k, true)
-  const cmask = n("ImageToMask", { image: [batch(n, black, white), 0], channel: "red" })
+  let control: string
+  let cmask: string
+  if (keep) {
+    control = batch(n, keep, edges)
+    const black = solid(n, size, k, false)
+    const white = solid(n, size, L - k, true)
+    cmask = n("ImageToMask", { image: [batch(n, black, white), 0], channel: "red" })
+  } else {
+    control = edges
+    cmask = n("ImageToMask", { image: [solid(n, size, L, true), 0], channel: "red" })
+  }
   const ref = request.ref ? refCanvas(n, size, request.ref) : undefined
   const dec = wanVace(n, size, request, control, cmask, ref)
   save(n, dec, request.prefix, "")

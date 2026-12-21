@@ -63,8 +63,9 @@ export function RestyleTab({
   return (
     <div className="flex flex-col gap-5">
       <p className="text-xs text-muted-foreground">
-        The clip keeps its motion and camera (followed through an edge map); the look comes from a keyframe, the first frame
-        redrawn with Qwen-Image-Edit from the choices below. Make the keyframe first, re-roll it until you like it, then generate.
+        The clip keeps its motion and camera (followed through an edge map). With characters or a style picture the look
+        comes from a keyframe, the first frame redrawn with Qwen-Image-Edit: make it, re-roll it until you like it, then
+        generate. With only a style, scene or prompt no keyframe is needed: the video model paints the look from the text.
       </p>
 
       <div className="flex flex-col gap-2">

@@ -8,7 +8,7 @@ import { OptionSelect } from "@/components/studio/option-select"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { estimateRun, formatMinutes } from "@/lib/recast/estimate"
-import { autoPlan, restyleHasChange } from "@/lib/recast/prompts"
+import { autoPlan, restyleHasChange, restyleUsesKeyframe } from "@/lib/recast/prompts"
 import { framesFor, upscaleSize } from "@/lib/recast/sizes"
 import type { RecastView, Resolution } from "@/lib/recast/types"
 
@@ -58,7 +58,14 @@ export function OutputSection({
     resolution: draft.resolution,
     frames,
     engines: draft.targets.map((target) => target.engine),
-    needsKeyframe: !recast.keyframe,
+    needsKeyframe:
+      draft.mode === "restyle" &&
+      restyleUsesKeyframe(
+        { prompt: draft.prompt, style: draft.style, styleRef: draft.styleRef, scene: draft.scene, cast: draft.cast },
+        recast.refs,
+        Boolean(recast.keyframe)
+      ) &&
+      !recast.keyframe,
   })
   const blockers = problems(recast, draft)
   const queued = recast.tasks.some((task) => busy(task) && task.action === "generate")

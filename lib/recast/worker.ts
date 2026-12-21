@@ -49,6 +49,8 @@ import {
   autoVideoPrompt,
   restyleKeyframePrompt,
   restyleSlots,
+  restyleTextPrompt,
+  restyleUsesKeyframe,
   restyleVideoPrompt,
   swapPrompt,
   targetRefs,
@@ -548,7 +550,12 @@ class RecastWorker {
     await this.onServer("generate", job, async () => {
       if (run.mode === "restyle" || run.mode === "auto") {
         const keyframe = `${dir}/keyframe.png`
-        if (!(await exists(job.id, keyframe))) {
+        // A restyle with only a style/scene/prompt has no keyframe: VACE paints window 1 from the prompt.
+        const textOnly =
+          run.mode === "restyle" &&
+          !(await exists(job.id, keyframe)) &&
+          !restyleUsesKeyframe(settings, settings.refs, Boolean((await requireProject(job.id)).keyframe))
+        if (!textOnly && !(await exists(job.id, keyframe))) {
           const started = Date.now()
           const current = await requireProject(job.id)
           if (run.mode === "restyle" && current.keyframe && (await exists(job.id, current.keyframe.file))) {
@@ -572,8 +579,12 @@ class RecastWorker {
         final = `${dir}/pass1.mp4`
         if (!(await exists(job.id, final))) {
           const started = Date.now()
-          const prompt = run.mode === "restyle" ? restyleVideoPrompt(settings, settings.refs) : autoVideoPrompt(settings.refs, settings.prompt)
-          const image = await this.upload(job, keyframe, `${tag}_first`)
+          const prompt = textOnly
+            ? restyleTextPrompt(settings)
+            : run.mode === "restyle"
+              ? restyleVideoPrompt(settings, settings.refs)
+              : autoVideoPrompt(settings.refs, settings.prompt)
+          const image = textOnly ? undefined : await this.upload(job, keyframe, `${tag}_first`)
           // Restyle with characters: their picture (or a sheet of them) also goes to VACE as its reference
           // image, so their look does not drift over the clip.
           const cast = run.mode === "restyle" ? restyleSlots(settings, settings.refs).cast : []
@@ -594,7 +605,11 @@ class RecastWorker {
                 width: work.width,
                 height: work.height,
                 frames: WINDOW,
-                ...(window.prev ? { prev: projectFile(job.id, window.prev), prevFrames: WINDOW, overlap: OVERLAP } : { first: image }),
+                ...(window.prev
+                  ? { prev: projectFile(job.id, window.prev), prevFrames: WINDOW, overlap: OVERLAP }
+                  : image
+                    ? { first: image }
+                    : {}),
                 control: settings.structure === "loose" ? "soft" : "canny",
                 ...(castName ? { ref: castName } : {}),
                 prompt,
@@ -603,7 +618,7 @@ class RecastWorker {
               })
             )
           } finally {
-            await removeSideFiles({ inputs: castName ? [image, castName] : [image] }).catch(() => undefined)
+            await removeSideFiles({ inputs: [image, castName].filter((name): name is string => Boolean(name)) }).catch(() => undefined)
             await removeFiles(job.id, [castSheet])
           }
           timings.pass1 = seconds(started)

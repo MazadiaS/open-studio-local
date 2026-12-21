@@ -6,8 +6,9 @@ import type { Mode, Resolution, TargetEngine } from "@/lib/recast/types"
  *
  * CONSTANTS TO UPDATE. Measured on the GPU on 2026-12-21 (832x480, one
  * 81-frame window, model load included): VACE swap 475-555 s, VACE restyle
- * 445 s, SAM2 mask 20 s; peak VRAM 10.5 GB. Not measured yet: chained windows
- * (load paid once), Qwen keyframe in this pipeline, SeedVR2 per 81 frames,
+ * 445 s, SAM2 mask 20 s; peak VRAM 10.5 GB. Qwen keyframe 66-105 s. SeedVR2 to
+ * 1872x1080: 595 s per 81 frames (256 px decode tiles, peak VRAM 10.9 GB).
+ * Not measured yet: chained windows (load paid once), SeedVR2 to 720p,
  * Wan2.2-Animate per window (VACE's swap figure stands in).
  */
 export const GPU_MINUTES = {
@@ -23,9 +24,9 @@ export const GPU_MINUTES = {
   sam2Per81: 0.35,
   /** One Qwen-Image-Edit keyframe. */
   keyframe: 1.5,
-  /** SeedVR2 upscale per 81 frames. */
-  upscale1080Per81: 4,
-  upscale720Per81: 2,
+  /** SeedVR2 upscale per 81 frames: 1080p measured (595 s); 720p scaled by pixel count, not measured. */
+  upscale1080Per81: 10,
+  upscale720Per81: 5,
 }
 
 export type EstimateInput = {
