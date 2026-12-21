@@ -1,128 +1,87 @@
-<div align="center">
+# OpenStudio — local edition
 
-<img src="docs/logo.svg" alt="OpenStudio logo" width="104" height="104" />
+An AI video studio that runs entirely on one PC with an RTX 3060 (12 GB): no cloud services, no accounts, no API keys.
 
-# OpenStudio
+It started as Code With Antonio's open-source [OpenStudio](https://github.com/code-with-antonio/open-studio) (MIT,
+tutorial: https://youtu.be/GOfzciFuyzE). Every cloud piece was swapped for a local one: video models run in ComfyUI,
+jobs run in a worker inside the Next.js server, the database is an embedded Postgres (PGlite) and files sit in a folder.
+The original README is kept in [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md).
 
-### An open-source alternative to Higgsfield
+**Version 0.1.0 — first version.**
 
-Direct a scene, make a portrait talk or turn a product photo into a video ad.
+## What it does
 
-[![Open the design in Paper](https://img.shields.io/badge/Open_the_design_in_Paper-D2FF32?style=for-the-badge)](https://app.paper.design/file/01M9VETDNEHEXA82T2TWYDW69P/Pa3)
-[![Watch the full tutorial on YouTube](https://img.shields.io/badge/Watch_the_full_tutorial-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/GOfzciFuyzE)
+| Screen | What you get | Local engine |
+|---|---|---|
+| Video → Create video | text → video, start frame, start + end frame; 3 s or 5 s, with sound | MiniMax H3 in ComfyUI (:8188); 480p ≈ 4–5 min per 5 s, 768p ≈ 15 min, 1080p two-pass ≈ 27 min |
+| Studios → Cinema / Lipsync / Marketing | camera-rig prompts, a talking portrait, a product-photo ad | MiniMax H3 |
+| Remake (`/remake`) | a film scene re-made shot by shot: cuts and transcript found automatically, characters replaced | Qwen-Image-Edit keyframes + H3, or Wan2.2-Animate motion transfer (:8190) |
+| **Recast (`/recast`)** | **video → video**: upload a 4–30 s clip and reference pictures, get the same clip back changed | see below |
 
-[![OpenStudio showing Cinema, Marketing and Lipsync studios](docs/openstudio.jpg)](https://youtu.be/GOfzciFuyzE)
+### Recast
 
-**Tutorial sponsors**
+- **Restyle**: the whole clip in a new look, keeping its motion and camera: 20 style presets, 12 scene presets, your own
+  style picture, and up to 4 characters put in. With characters or a style picture the look comes from a keyframe (the
+  first frame redrawn by Qwen-Image-Edit; re-roll or upload your own); with only a style, describe what is in the clip.
+- **Swap**: click a person or thing on the first frame → SAM2 tracks it through the clip → VACE repaints just that area
+  from your picture and the rest stays the original footage. Kinds: character, outfit, object, location (keeps the
+  people, replaces the place); several targets run one after another. Characters can also use Wan2.2-Animate
+  ("Body + face", not yet tested on the GPU).
+- **Auto**: up to 10 pictures, no clicking.
+- 1–4 versions per click, 480p or 720p / 1080p through the SeedVR2 3B upscaler, the clip's sound kept, Result / Side by
+  side / Wipe compare, downloads, a GPU-time estimate before you start, cancel, resume after a restart, and Try again
+  for a failed run (finished parts are kept).
 
-[![Trigger.dev](https://img.shields.io/badge/Trigger.dev-121317?style=for-the-badge&labelColor=121317&color=41FF54)](https://cwa.run/trigger-3)
-[![Greptile](https://img.shields.io/badge/Greptile-0B0B0B?style=for-the-badge)](https://cwa.run/greptile)
-[![Firecrawl](https://img.shields.io/badge/Firecrawl-FF4C00?style=for-the-badge)](https://cwa.run/firecrawl)
-[![Clerk](https://img.shields.io/badge/Clerk-6C47FF?style=for-the-badge&logo=clerk&logoColor=white)](https://cwa.run/clerk)
-[![Sentry](https://img.shields.io/badge/Sentry-362D59?style=for-the-badge&logo=sentry&logoColor=white)](https://cwa.run/sentry)
-[![Railway](https://img.shields.io/badge/Railway-0B0D0E?style=for-the-badge&logo=railway&logoColor=white)](https://cwa.run/railway)
+Measured on the RTX 3060 through the app (6 s clip): swap at 480p 17 min; restyle with a character at 1080p 29 min.
+Clips are worked in 81-frame windows at 16 fps (short edge 480) and joined; output is 16 fps.
 
-<sub>I may earn referral rewards through the Railway link.</sub>
+## Requirements
 
-</div>
+- Linux, Node.js 22, ffmpeg/ffprobe, an NVIDIA GPU with 12 GB+ and ~32 GB RAM.
+- ComfyUI with MiniMax H3 on `127.0.0.1:8188` (Create video, Studios, Remake re-animate).
+- A second ComfyUI on `127.0.0.1:8190` for Qwen-Image-Edit, Wan2.1 VACE 14B (GGUF), SAM2, SeedVR2 3B and
+  Wan2.2-Animate (Recast, Remake keyframes and motion transfer). The app starts and stops it itself and never runs it
+  while H3 is busy. Screens whose models are missing say "not installed".
+- Scene Remake's shot detection and transcript use a small Python helper package (`../remake`, faster-whisper +
+  yt-dlp) that is not part of this repository.
+- Model files are not included. Check each model's own licence before using its output (MiniMax H3, for one, restricts
+  where its output may be used).
 
-## 🎨 Follow along in Paper
+## Run it
 
-I built OpenStudio with Claude Code, starting with the screens in [this Paper file](https://app.paper.design/file/01M9VETDNEHEXA82T2TWYDW69P/Pa3). This repo is the finished app. If you're building along with me, duplicate the file from **00 Start here** and copy the screens as you reach each chapter.
-
-| In the tutorial | In Paper |
-| --- | --- |
-| [**03:09**](https://youtu.be/GOfzciFuyzE?t=189) · Design | **01** · Initial design |
-| [**1:12:17**](https://youtu.be/GOfzciFuyzE?t=4337) · Adding studios | **02** · The big prompt → **03** · Studios & final updates |
-| Whenever you need the images | **04** · Artwork |
-
-## ✨ Features
-
-- 🎬 **Cinema Studio** — Pick a genre, camera, lens and camera move for your shot.
-- 🎙️ **Lipsync Studio** — Pair a portrait with speech to make a talking video.
-- 📦 **Marketing Studio** — Upload a product photo and choose an ad format.
-- 🎥 **Video editing** — Transfer motion from a reference clip or swap an object.
-- 🖼️ **Image and audio generation** — Generate stills and voiceovers in the same workspace.
-- 👥 **Team credits** — Share a balance across an organization and refund failed generations automatically.
-
-## 🧱 Built with
-
-| Tool | How I used it |
-| --- | --- |
-| Next.js 16 and React 19 | The studio interface and API routes |
-| AI SDK and AI Gateway | [Models and credit costs](lib/catalog.ts) for each generation |
-| [Trigger.dev](https://cwa.run/trigger-3) | [Background jobs](src/trigger/) that keep running when you close the tab |
-| [Clerk](https://cwa.run/clerk) | Sign-in, organizations and subscriptions backed by a [credit ledger](lib/credits.ts) |
-| [Railway](https://cwa.run/railway) | App hosting, [Postgres with Drizzle](lib/db/schema.ts) and [private media storage](lib/storage.ts) |
-| [Sentry](https://cwa.run/sentry) | Error tracking in the web app and generation tasks |
-| [Firecrawl](https://cwa.run/firecrawl) and [Greptile](https://cwa.run/greptile) | Research during development and pull request reviews |
-
-## 🚀 Getting started
-
-Use Node.js 22 LTS and npm.
-
-```sh
-git clone https://github.com/code-with-antonio/open-studio.git
-cd open-studio
+```bash
 npm ci
+npm run build
+OPENSTUDIO_DATA=/path/to/data npm start     # http://127.0.0.1:3077 (local only)
 ```
 
-### 1. Set up your services
+Settings (environment variables, all optional):
 
-- **Clerk** — Enable Organizations and require users to join or create one. For generation credits, enable organization billing and create plans with the slugs `studio` and `scale`. Use Clerk's test mode for local subscriptions.
-- **Railway** — Create a PostgreSQL database and a private S3-compatible bucket. Use a database URL reachable from your machine and your worker.
-- **Trigger.dev** — Create a project and replace the `project` value in [trigger.config.ts](trigger.config.ts) with your project reference.
-- **AI Gateway** — Create a Vercel AI Gateway key. Generating media can incur real costs, even when Clerk billing is in test mode.
+| Variable | Default | What |
+|---|---|---|
+| `OPENSTUDIO_DATA` | `../data` | database, uploads, results, logs |
+| `COMFYUI_URL` | `http://127.0.0.1:8188` | the H3 ComfyUI |
+| `COMFYUI_DIR`, `OPENSTUDIO_COMFY_USER` | `/home/reels/ComfyUI`, `reels` | its folder and the user that owns it (H3 1080p copies latents there) |
+| `OPENSTUDIO_QWEN_URL`, `OPENSTUDIO_QWEN_DIR` | `http://127.0.0.1:8190`, `~/turtle-drive-v2/comfy` | the second ComfyUI the app starts for Qwen / VACE / SAM2 / SeedVR2 / Wan-Animate |
+| `OPENSTUDIO_FREE_AFTER_JOB` | `1` | unload ComfyUI's models after the last job so other programs get the RAM back |
 
-### 2. Configure the environment
+The app has no login: keep it on 127.0.0.1 and reach it from another machine through an SSH tunnel
+(`ssh -N -L 3077:127.0.0.1:3077 <host>`).
 
-Create `.env.local` in the project root and fill in your own values.
+## Code map
 
-```dotenv
-# Clerk
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
-CLERK_SECRET_KEY=
-NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
-NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
+- `lib/local/` — ComfyUI client and H3 graphs, the job worker, GPU lock, Qwen server start/stop, Wan-Animate graph.
+- `lib/remake/`, `app/(app)/remake/` — Scene Remake.
+- `lib/recast/`, `app/(app)/recast/`, `app/api/recasts/`, `components/recast/` — Recast (worker, graph builders, prompts,
+  presets, sizes, estimate).
+- `scripts/recast-graphs.ts` — rebuilds a Recast graph from a recorded engine run and diffs it; `scripts/fake-comfy.mjs`
+  — a stand-in ComfyUI for offline tests.
 
-# PostgreSQL and bucket storage
-DATABASE_URL=
-AWS_ENDPOINT_URL=
-AWS_DEFAULT_REGION=auto
-AWS_S3_BUCKET_NAME=
-AWS_ACCESS_KEY_ID=
-AWS_SECRET_ACCESS_KEY=
+## Use it fairly
 
-# Trigger.dev and AI Gateway
-TRIGGER_SECRET_KEY=
-AI_GATEWAY_API_KEY=
-```
+Use clips you are allowed to use, and put in characters that are yours, in the public domain, or people who agreed;
+the editor asks you to confirm that before generating.
 
-Use the Trigger.dev development key locally. The worker also needs access to `DATABASE_URL`, the `AWS_*` variables and `AI_GATEWAY_API_KEY`. Configure them in Trigger.dev for deployed runs.
+## Licence
 
-### 3. Start the app and worker
-
-Apply the migrations and start Next.js.
-
-```sh
-npm run db:migrate
-npm run dev
-```
-
-In a second terminal, start the Trigger.dev worker from the same directory.
-
-```sh
-npx trigger.dev@4.9.3 dev --env-file .env.local
-```
-
-Open [localhost:3000](http://localhost:3000), sign in and create an organization. If your balance is zero, choose a test plan on the [pricing page](http://localhost:3000/pricing). Generate a clip from the Video tab and follow the run in Trigger.dev.
-
-## 🚢 Deployment
-
-- Deploy the web app and the Trigger.dev tasks separately. Use the production Trigger.dev key on the web server and run the migrations against your production database.
-- Point Clerk's billing webhook at `/api/webhooks/clerk` and set `CLERK_WEBHOOK_SIGNING_SECRET` on the web server. The [webhook handler](app/api/webhooks/clerk/route.ts) lists the subscription events to enable.
-- For optional Sentry monitoring, set `NEXT_PUBLIC_SENTRY_DSN` and `SENTRY_DSN`. Replace the organization and project in [next.config.ts](next.config.ts) before configuring `SENTRY_AUTH_TOKEN` for source maps.
-
-## 📄 License
-
-[MIT](LICENSE) © 2026 Antonio Erdeljac
+MIT — see [LICENSE](LICENSE) (the original OpenStudio licence).
